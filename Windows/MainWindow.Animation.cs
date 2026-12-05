@@ -1101,8 +1101,8 @@ public partial class MainWindow
         }
         else
         {
-            var widthAnim = MakeExpandGeometryAnimation(currentWidth, plan.TargetWidth, _easeAppleOut, plan.Motion.TargetFps);
-            var heightAnim = MakeExpandGeometryAnimation(currentHeight, plan.TargetHeight, _easeAppleOut, plan.Motion.TargetFps);
+            var widthAnim = MakeExpandGeometryAnimation(currentWidth, plan.TargetWidth, _easeNotchOvershoot, plan.Motion.TargetFps);
+            var heightAnim = MakeExpandGeometryAnimation(currentHeight, plan.TargetHeight, _easeNotchOvershoot, plan.Motion.TargetFps);
             heightAnim.Completed += (s, e) => completed();
             NotchBorder.BeginAnimation(WidthProperty, widthAnim);
             NotchBorder.BeginAnimation(HeightProperty, heightAnim);
@@ -1147,8 +1147,8 @@ public partial class MainWindow
             NotchBorder.Width = currentWidth;
             NotchBorder.Height = currentHeight;
 
-            var widthAnim = MakeAnim(currentWidth, _collapsedWidth, _dur500, _easeExpOut6, plan.Motion.TargetFps);
-            var heightAnim = MakeAnim(currentHeight, _collapsedHeight, _dur500, _easeExpOut6, plan.Motion.TargetFps);
+            var widthAnim = MakeAnim(currentWidth, _collapsedWidth, _dur500, _easeNotchOvershoot, plan.Motion.TargetFps);
+            var heightAnim = MakeAnim(currentHeight, _collapsedHeight, _dur500, _easeNotchOvershoot, plan.Motion.TargetFps);
             heightAnim.Completed += (s, e) => completed();
 
             NotchBorder.BeginAnimation(WidthProperty, widthAnim);
@@ -1174,6 +1174,7 @@ public partial class MainWindow
         }
         int generation = (int)transitionId;
         _isAnimating = true;
+        ExitMiniNotch();
 
         var effectiveTarget = targetView ?? VNotch.Models.NotchView.Media;
         bool switchingExpandedViews = fromView != VNotch.Models.NotchView.Compact;
@@ -1224,9 +1225,12 @@ public partial class MainWindow
             AnimateThumbnailExpandOverlay(compactThumbnailRestOffset);
         }
 
+        // Opening from compact keeps the springy overshoot; switching between tabs snaps:
+        // short, fast-start and no overshoot, so rapid tab changes land crisply instead of
+        // gliding like a scroll.
         var motion = new VNotch.Models.TransitionMotionConfig(
-            Duration: _dur500,
-            Easing: _easeAppleOut,
+            Duration: switchingExpandedViews ? TabSnapDuration : _dur500,
+            Easing: switchingExpandedViews ? _easeUiOut : _easeNotchOvershoot,
             TargetFps: animFps,
             ReduceMotion: AnimationConfig.ReduceMotion
         );
@@ -2042,6 +2046,7 @@ public partial class MainWindow
         }
         int generation = (int)transitionId;
         _isAnimating = true;
+        BeginMiniNotchWithCollapse();
 
         double expandedOpacity = ExpandedContent.Visibility == Visibility.Visible ? ExpandedContent.Opacity : 0;
         double currentY = GetCurrentExpandedContentTranslationY();
@@ -2382,6 +2387,15 @@ public partial class MainWindow
     private bool RevealArtworkOnCollapse(bool suppressCompactThumbnailMotion)
     {
         bool animateCompactThumbnailRevealOnCollapse = false;
+        if (_isMiniNotch)
+        {
+            // Collapsing straight into the mini notch hides the cover art, so skip the
+            // fly-down morph (it would stay visible until the collapse ends) and just
+            // prepare the compact thumbnail for when mini mode ends.
+            PrepareCompactThumbnailWithoutMotion();
+            return false;
+        }
+
         if (!AnimationConfig.ReduceMotion && _isMusicCompactMode && !suppressCompactThumbnailMotion)
         {
             if (_lastExpandedViewBeforeCollapse == LastExpandedView.Primary && ThumbnailImage.Source != null)
@@ -2405,11 +2419,31 @@ public partial class MainWindow
         return animateCompactThumbnailRevealOnCollapse;
     }
 
+    private void PrepareCompactThumbnailWithoutMotion()
+    {
+        if (!_isMusicCompactMode || CompactThumbnailBorder == null)
+        {
+            return;
+        }
+
+        SynchronizeMediaPinForTransition();
+        if (!_showingEmptyThumbnail && ThumbnailImage.Source != null)
+        {
+            CompactThumbnail.Source = ThumbnailImage.Source;
+            CompactThumbnail.Visibility = Visibility.Visible;
+            CompactThumbnail.Opacity = 1.0;
+        }
+
+        CompactThumbnailBorder.BeginAnimation(OpacityProperty, null);
+        CompactThumbnailBorder.Visibility = Visibility.Visible;
+        CompactThumbnailBorder.Opacity = 1.0;
+    }
+
     private VNotch.Models.TransitionPlan CreateCollapsePlan(int generation, int animFps)
     {
         var motion = new VNotch.Models.TransitionMotionConfig(
             Duration: _dur500,
-            Easing: _easeExpOut6,
+            Easing: _easeNotchOvershoot,
             TargetFps: animFps,
             ReduceMotion: AnimationConfig.ReduceMotion
         );

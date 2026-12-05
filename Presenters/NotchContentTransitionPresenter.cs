@@ -38,11 +38,13 @@ public sealed class NotchContentTransitionPresenter : IDisposable
         _refs = refs ?? throw new ArgumentNullException(nameof(refs));
     }
 
-    private static readonly CubicEase ExpandedSwitchEnterEase = CreateFrozenCubicInOut();
+    // Tab switches snap: the new page moves immediately and settles (ease-out), instead of
+    // the slow start of ease-in-out that made rapid switching feel like scrolling.
+    private static readonly CubicEase ExpandedSwitchEnterEase = CreateFrozenCubicOut();
 
-    private static CubicEase CreateFrozenCubicInOut()
+    private static CubicEase CreateFrozenCubicOut()
     {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         ease.Freeze();
         return ease;
     }
@@ -98,7 +100,7 @@ public sealed class NotchContentTransitionPresenter : IDisposable
             ? new Duration(TimeSpan.FromMilliseconds(Math.Min(aiDetailTransition ? 280 : 320, plan.Motion.Duration.TimeSpan.TotalMilliseconds)))
             : plan.Motion.Duration;
         var exitDuration = switchingExpandedView
-            ? new Duration(TimeSpan.FromMilliseconds(Math.Min(aiDetailTransition ? 160 : 190, plan.Motion.Duration.TimeSpan.TotalMilliseconds)))
+            ? new Duration(TimeSpan.FromMilliseconds(Math.Min(aiDetailTransition ? 160 : 150, plan.Motion.Duration.TimeSpan.TotalMilliseconds)))
             : plan.Motion.Duration;
 
         // Chuẩn bị target element theo Rule D3: Lấy opacity hiện tại TRƯỚC KHI dừng animation clock
@@ -226,7 +228,7 @@ public sealed class NotchContentTransitionPresenter : IDisposable
             var fadeOut = new DoubleAnimation(currentElOpacity, 0.0, exitDuration)
             {
                 EasingFunction = IsAiDetailTransition(plan) ? AnimationPrimitives._easeAppleOut
-                    : switchingExpandedView ? AnimationPrimitives._easeQuadInOut : plan.Motion.Easing
+                    : switchingExpandedView ? AnimationPrimitives._easeQuadOut : plan.Motion.Easing
             };
             Timeline.SetDesiredFrameRate(fadeOut, fps);
             fadeOut.Completed += (_, _) =>

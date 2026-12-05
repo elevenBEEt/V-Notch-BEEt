@@ -16,6 +16,7 @@ namespace VNotch;
 public partial class App : Application
 {
     private SingleInstanceGuard? _guard;
+    private IDisposable? _toggleListener;
     private AppSessionCoordinator? _session;
     private static int _fatalUiExceptionInProgress;
     private static string MutexName => SingleInstanceGuard.GetCurrentUserMutexName();
@@ -72,6 +73,7 @@ public partial class App : Application
 
     public App()
     {
+        StartupTimeline.Mark("app-ctor");
         TextRenderingPolicy.Initialize();
         WindowAnimationPolicy.Initialize();
         try
@@ -87,6 +89,7 @@ public partial class App : Application
         }
 
         CrashReporter.Initialize();
+        StartupTimeline.Mark("app-ctor-done");
     }
 
     private const string IntegrityWarningTitleKey = "integrity.warningTitle";
@@ -102,9 +105,19 @@ public partial class App : Application
     {
         try
         {
+            StartupTimeline.Mark("onstartup");
             RegisterExceptionHandlers();
 
-            M14Native.CliParseOutcome cli = M14Native.ParseCli(e.Args, Environment.ProcessPath);
+            // Hotkey toggle: close the running instance if there is one, otherwise start normally.
+            bool isToggle = e.Args.Any(AppToggleSignal.IsToggleArgument);
+            if (isToggle && AppToggleSignal.TrySignalRunningInstance())
+            {
+                Shutdown(0);
+                return;
+            }
+
+            string[] args = isToggle ? e.Args.Where(a => !AppToggleSignal.IsToggleArgument(a)).ToArray() : e.Args;
+            M14Native.CliParseOutcome cli = M14Native.ParseCli(args, Environment.ProcessPath);
             if (cli.Decision.Mode == M14Native.CliModePreviewQuota)
             {
                 int result = cli.Parsed.PreviewQuotaArg is not null
@@ -122,7 +135,9 @@ public partial class App : Application
             bool isDebugIntegrityTest = e.Args.Contains("--test-integrity") || e.Args.Contains("--test-hash");
             specialStartup |= isDebugIntegrityTest;
 #endif
+            StartupTimeline.Mark("cli-parsed");
             if (!specialStartup && !EnsureSingleInstance(cli.Decision.Mode == M14Native.CliModeRestart)) return;
+            StartupTimeline.Mark("single-instance");
 
             System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
 
@@ -148,9 +163,12 @@ public partial class App : Application
             if (!specialStartup) M14Native.MigrateLegacyLocalData();
             var services = new ServiceCollection();
             ServiceConfigurator.ConfigureServices(services);
+            StartupTimeline.Mark("legacy-migrated");
             SetServices(services.BuildServiceProvider());
+            StartupTimeline.Mark("services-built");
             var mainSettingsService = Services.GetRequiredService<ISettingsService>();
             var mainSettings = mainSettingsService.Load();
+            StartupTimeline.Mark("settings-loaded");
             _session = AppSessionCoordinator.Create(
                 language: mainSettings.Language,
                 appVersion: AppIntegrityService.GetAppVersion());
@@ -189,14 +207,20 @@ public partial class App : Application
             SettingsWindow.ApplyGpuPreference(SettingsWindow.GetEffectiveGpuPreference(mainSettings));
             InteractionSounds.Initialize(mainSettings.EnableInteractionSounds, mainSettings.InteractionSoundVolume);
 
+            StartupTimeline.Mark("pre-mainwindow");
             var mainWindow = Services.GetRequiredService<MainWindow>();
+            StartupTimeline.Mark("mainwindow-constructed");
+            mainWindow.ContentRendered += (_, _) => StartupTimeline.Mark("first-frame");
             mainWindow.Show();
+            StartupTimeline.Mark("mainwindow-shown");
 
             // Let WPF present the shell before optional disk work and service warmup.
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             if (IsShutdownRequested || Dispatcher.HasShutdownStarted) return;
             await RuntimeLog.InitializeNewSessionAsync("vnotch-debug.log");
+            StartupTimeline.Mark("idle");
             RuntimeLog.Log("SYSTEM", $"Application startup. Log file: {RuntimeLog.LogPath}");
+            StartupTimeline.Flush();
             Services.GetRequiredService<AppFileCleanupService>().Start();
             if (mainSettings.LastRunVersion != AppVersion.Current)
             {
@@ -304,6 +328,18 @@ public partial class App : Application
             return false;
         }
 
+        _toggleListener = AppToggleSignal.Listen(() =>
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (MainWindow is VNotch.MainWindow window)
+                {
+                    window.ExitFromToggle();
+                }
+                else
+                {
+                    RequestShutdownAsync().SafeFireAndForget("APP-TOGGLE");
+                }
+            })));
         return true;
     }
 
@@ -419,6 +455,7 @@ public partial class App : Application
                 disposable.Dispose();
             }
 
+            _toggleListener?.Dispose();
             _guard?.Dispose();
             _session?.Dispose();
             _session = null;

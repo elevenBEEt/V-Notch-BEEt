@@ -626,6 +626,12 @@ public partial class SettingsWindow
         if (ClockPageStyleCombo?.SelectedItem is System.Windows.Controls.ComboBoxItem clockItem && clockItem.Tag is string clockCode)
             snapshot.ClockPageStyle = clockCode;
 
+        if (DigitalClockWeightCombo?.SelectedItem is System.Windows.Controls.ComboBoxItem weightItem && weightItem.Tag is string weightCode)
+            snapshot.DigitalClockWeight = weightCode;
+        snapshot.DigitalClockUse12Hour = DigitalClock12HourCheck.IsChecked ?? false;
+        snapshot.DigitalClockShowDate = DigitalClockShowDateCheck.IsChecked ?? false;
+        snapshot.DigitalClockStacked = DigitalClockStackedCheck.IsChecked ?? false;
+
         if (ProcessPriorityCombo?.SelectedItem is System.Windows.Controls.ComboBoxItem priorityItem && priorityItem.Tag is string priorityTag)
             snapshot.ProcessPriority = ProcessPriorityPolicy.Normalize(priorityTag);
 

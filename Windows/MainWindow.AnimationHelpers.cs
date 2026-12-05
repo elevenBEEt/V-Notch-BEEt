@@ -171,7 +171,7 @@ public partial class MainWindow
     {
         if (_currentMediaInfo == null) return;
 
-        CompactTitleMarquee.Text = _currentMediaInfo.CurrentTrack;
+        CompactTitleMarquee.Text = GetCompactLyricLine() ?? _currentMediaInfo.CurrentTrack;
         CompactTitleMarqueeTranslate.BeginAnimation(TranslateTransform.XProperty, null);
         CompactTitleMarquee.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 

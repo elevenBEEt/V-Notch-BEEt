@@ -16,7 +16,11 @@ public sealed unsafe class NotchManager : IDisposable
     private PlatformShellNative.VnNotchGeometryV2 _geometry;
     internal Func<System.Drawing.Point?>? GetAnchor { get; set; }
     private Rect _safeArea;
+    private double _hoverScale = 1.0;
     private bool _disposed;
+
+    /// <summary>Full-size notch bounds in screen pixels, before any mini-notch scaling.</summary>
+    internal Rect NotchBounds { get; private set; }
 
     internal int GeometryComputeCount { get; private set; }
 
@@ -29,7 +33,9 @@ public sealed unsafe class NotchManager : IDisposable
         _settings = settings;
         if (window != null)
         {
-            _hoverService = new HoverDetectionService(settings.HoverZoneMargin, window);
+            // Margin 0: only the notch itself opens it, not a band around it
+            // (the old 60 px band caught browser tab-strip clicks under the notch).
+            _hoverService = new HoverDetectionService(hoverZoneMargin: 0, window);
             _hoverService.Start();
         }
     }
@@ -69,8 +75,26 @@ public sealed unsafe class NotchManager : IDisposable
             geom.SafeTop += dy;
         }
 
-        _hoverService?.UpdateNotchBounds(geom.NotchLeft, geom.NotchTop, geom.NotchWidth, geom.NotchHeight);
+        NotchBounds = new Rect(geom.NotchLeft, geom.NotchTop, geom.NotchWidth, geom.NotchHeight);
+
+        // Hover only on the visible notch: shrink the hover rect with the mini notch, top-centre anchored.
+        double width = geom.NotchWidth * _hoverScale;
+        double height = geom.NotchHeight * _hoverScale;
+        double left = geom.NotchLeft + (geom.NotchWidth - width) / 2;
+        _hoverService?.UpdateNotchBounds(left, geom.NotchTop, width, height);
         ApplySafeArea(in geom);
+    }
+
+    /// <summary>Scales the hover area to match the visible notch (1 = full size).</summary>
+    internal void SetHoverScale(double scale)
+    {
+        if (Math.Abs(scale - _hoverScale) < 0.001)
+        {
+            return;
+        }
+
+        _hoverScale = scale;
+        RefreshAnchor();
     }
 
     public void Dispose()

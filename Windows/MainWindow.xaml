@@ -387,9 +387,13 @@
             </tb:TaskbarIcon.ContextMenu>
         </tb:TaskbarIcon>
 
-        <Grid x:Name="NotchContainer" RenderOptions.ClearTypeHint="Enabled">
+        <Grid x:Name="NotchContainer" RenderOptions.ClearTypeHint="Enabled" RenderTransformOrigin="0.5,0">
             <Grid.RenderTransform>
-                <TranslateTransform x:Name="NotchContainerTranslate" Y="0"/>
+                <TransformGroup>
+                    <!-- Mini notch: shrinks the collapsed notch while a window covers the top centre. -->
+                    <ScaleTransform x:Name="NotchMiniScale" ScaleX="1" ScaleY="1"/>
+                    <TranslateTransform x:Name="NotchContainerTranslate" Y="0"/>
+                </TransformGroup>
             </Grid.RenderTransform>
 
             <Grid x:Name="NotchShadowWrapper"
@@ -1563,9 +1567,9 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
+                        <!-- Mini notch hides the cover art through this host only; other code drives the border itself. -->
+                        <Grid x:Name="CompactThumbnailMiniHost" Grid.Row="0" Grid.Column="0">
                         <Border x:Name="CompactThumbnailBorder" UseLayoutRounding="False" SnapsToDevicePixels="False"
-                                Grid.Row="0"
-                                Grid.Column="0"
                                 Width="22" Height="22"
                                 CornerRadius="6"
                                 Background="Transparent"
@@ -1633,6 +1637,7 @@
                                 <ctrl:MediaPinBadge x:Name="CompactMediaPin"/>
                             </Grid>
                         </Border>
+                        </Grid>
 
                         <Grid x:Name="CompactHoverInfo"
                               Grid.Row="1"
@@ -2453,20 +2458,49 @@
                                              HorizontalAlignment="Center"
                                              VerticalAlignment="Center"
                                              Margin="0,0,4,0">
-                                        <ctrl:DigitalClock x:Name="DigitalClockWidget"
-                                                           IsStacked="False"
-                                                           FontFamily="{StaticResource MainSystemFont}"
-                                                           FontSize="48"
-                                                           FontWeight="Heavy"
-                                                           LineHeight="40"
-                                                           LineStackingStrategy="BlockLineHeight"
-                                                           Foreground="{x:Static svc:UiPalette.PrimaryBrush}"
-                                                           TextWrapping="NoWrap"
-                                                           HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center"
-                                                           Visibility="Collapsed"
-                                                           TextOptions.TextRenderingMode="Grayscale"
-                                                           TextOptions.TextHintingMode="Animated"/>
+                                        <StackPanel>
+                                            <!-- Optional date line; shown only with the digital clock and when
+                                                 enabled (Tag is set from the DigitalClockShowDate setting). -->
+                                            <TextBlock x:Name="DigitalClockDateText"
+                                                       Text="{Binding DateText, ElementName=DigitalClockWidget}"
+                                                       Tag="False"
+                                                       FontFamily="{StaticResource MainSystemFont}"
+                                                       FontSize="15"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{x:Static svc:UiPalette.SecondaryBrush}"
+                                                       HorizontalAlignment="Center"
+                                                       Margin="0,0,0,2"
+                                                       TextOptions.TextRenderingMode="Grayscale">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition Binding="{Binding Visibility, ElementName=DigitalClockWidget}" Value="Visible"/>
+                                                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                                </MultiDataTrigger.Conditions>
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </MultiDataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <ctrl:DigitalClock x:Name="DigitalClockWidget"
+                                                               IsStacked="False"
+                                                               FontFamily="{StaticResource MainSystemFont}"
+                                                               FontSize="48"
+                                                               FontWeight="SemiBold"
+                                                               LineHeight="40"
+                                                               LineStackingStrategy="BlockLineHeight"
+                                                               Foreground="{x:Static svc:UiPalette.PrimaryBrush}"
+                                                               TextWrapping="NoWrap"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               Visibility="Collapsed"
+                                                               TextOptions.TextRenderingMode="Grayscale"
+                                                               TextOptions.TextHintingMode="Animated"/>
+                                        </StackPanel>
                                     </Viewbox>
 
                                     <ctrl:WeatherWidget x:Name="WeatherWidgetView"

@@ -281,6 +281,8 @@ public partial class SettingsWindow : Window
 
         LoadSubtitlePriority();
 
+        LoadDigitalClockSettings();
+
         HoverExpandCheck.IsChecked = _settings.EnableHoverExpand;
         HoverDelaySlider.Value = _settings.HoverExpandDelay;
         HoverDelaySlider.IsEnabled = _settings.EnableHoverExpand;

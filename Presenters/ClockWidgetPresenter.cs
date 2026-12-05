@@ -247,7 +247,9 @@ public sealed class ClockWidgetPresenter : IDisposable
 
         if (Math.Abs(dx) < WidgetTapThreshold && Math.Abs(dy) < WidgetTapThreshold)
         {
-            if (IsClockWidgetMode && _host.IsExpanded && !_host.IsSecondaryView && !_host.IsTimerView)
+            // Any clock style (analog, digital, word) opens the Clock & Timer page; before,
+            // only the analog clock did and the others fell through to collapsing the notch.
+            if (IsAnyClockWidgetMode && _host.IsExpanded && !_host.IsSecondaryView && !_host.IsTimerView)
             {
                 _host.SwitchToTimerView();
             }

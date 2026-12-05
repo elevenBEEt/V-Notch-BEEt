@@ -19,6 +19,10 @@ use crate::seam::SecretProtector;
 
 /// Current settings schema version matching `SettingsMigrator.CurrentVersion`.
 pub const CURRENT_SETTINGS_VERSION: i32 = 15;
+/// Allowed digital clock widget font weights.
+pub const DIGITAL_CLOCK_WEIGHTS: [&str; 4] = ["regular", "medium", "semibold", "bold"];
+/// Default digital clock widget font weight.
+pub const DEFAULT_DIGITAL_CLOCK_WEIGHT: &str = "semibold";
 /// Default system battery identifier (`NotchSettings.SystemBatteryDeviceId`).
 pub const SYSTEM_BATTERY_DEVICE_ID: &str = "";
 /// Auto Bluetooth battery identifier (`NotchSettings.AutoBluetoothBatteryDeviceId`).
@@ -530,6 +534,15 @@ pub struct NotchSettings {
     /// Clock widget face style.
     #[serde(deserialize_with = "deserialize_null_default")]
     pub clock_page_style: String,
+    /// Digital clock widget: 12-hour time without AM/PM instead of 24-hour.
+    pub digital_clock_use12_hour: bool,
+    /// Digital clock widget font weight (`"regular"`, `"medium"`, `"semibold"` or `"bold"`).
+    #[serde(deserialize_with = "deserialize_null_default")]
+    pub digital_clock_weight: String,
+    /// Digital clock widget: small date line above the time.
+    pub digital_clock_show_date: bool,
+    /// Digital clock widget: hours stacked above minutes.
+    pub digital_clock_stacked: bool,
     /// Windows process priority class (`"Normal"` or `"High"`).
     #[serde(deserialize_with = "deserialize_null_default")]
     pub process_priority: String,
@@ -738,6 +751,10 @@ impl Default for NotchSettings {
             nav_tab_order: "Media,Secondary,Timer,AudioMixer,Camera,AiUsage".to_owned(),
             visible_nav_tabs: "Media,Secondary,Timer,AudioMixer,Camera,AiUsage".to_owned(),
             clock_page_style: "analog".to_owned(),
+            digital_clock_use12_hour: false,
+            digital_clock_weight: DEFAULT_DIGITAL_CLOCK_WEIGHT.to_owned(),
+            digital_clock_show_date: false,
+            digital_clock_stacked: false,
             process_priority: "Normal".to_owned(),
             gpu_preference: 0,
             has_seen_cpp26_notice: false,
@@ -802,6 +819,9 @@ impl NotchSettings {
             normalize_ai_usage_color(&self.ai_usage_codex_color, DEFAULT_CODEX_COLOR);
         self.ai_usage_claude_color =
             normalize_ai_usage_color(&self.ai_usage_claude_color, DEFAULT_CLAUDE_COLOR);
+        if !DIGITAL_CLOCK_WEIGHTS.contains(&self.digital_clock_weight.as_str()) {
+            self.digital_clock_weight = DEFAULT_DIGITAL_CLOCK_WEIGHT.to_owned();
+        }
         if self.settings_version <= CURRENT_SETTINGS_VERSION {
             self.extension_data.clear();
         }
@@ -1000,6 +1020,9 @@ impl NotchSettings {
             && self.enable_diagnostic_logging == o.enable_diagnostic_logging
             && self.enable_spotlight_history == o.enable_spotlight_history
             && self.gpu_preference == o.gpu_preference
+            && self.digital_clock_use12_hour == o.digital_clock_use12_hour
+            && self.digital_clock_show_date == o.digital_clock_show_date
+            && self.digital_clock_stacked == o.digital_clock_stacked
     }
 
     fn ai_usage_flags_eq(&self, o: &Self) -> bool {
@@ -1080,6 +1103,7 @@ impl NotchSettings {
             && str_bytes_eq(&self.nav_tab_order, &o.nav_tab_order)
             && str_bytes_eq(&self.visible_nav_tabs, &o.visible_nav_tabs)
             && str_bytes_eq(&self.clock_page_style, &o.clock_page_style)
+            && str_bytes_eq(&self.digital_clock_weight, &o.digital_clock_weight)
             && str_bytes_eq(&self.process_priority, &o.process_priority)
             && str_bytes_eq(&self.ai_usage_codex_color, &o.ai_usage_codex_color)
             && str_bytes_eq(&self.ai_usage_claude_color, &o.ai_usage_claude_color)

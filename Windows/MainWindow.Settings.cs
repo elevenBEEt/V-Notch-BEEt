@@ -274,6 +274,8 @@ public partial class MainWindow
         if (oldSettings == null || !string.Equals(oldSettings.ClockPageStyle, _settings.ClockPageStyle, StringComparison.Ordinal))
             ApplyClockPageStyle();
 
+        ApplyDigitalClockWidgetStyle();
+
         ApplyInteractionAndFullscreenSettings(oldSettings);
     }
 

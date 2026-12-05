@@ -6,8 +6,22 @@ namespace VNotch;
 
 public partial class MainWindow
 {
+    /// <summary>Applies the digital clock widget settings: 12/24-hour, font weight, date line, stacked.</summary>
+    private void ApplyDigitalClockWidgetStyle()
+    {
+        if (DigitalClockWidget == null) return;
 
-
+        DigitalClockWidget.Use12Hour = _settings.DigitalClockUse12Hour;
+        DigitalClockWidget.IsStacked = _settings.DigitalClockStacked;
+        DigitalClockWidget.FontWeight = (_settings.DigitalClockWeight ?? "").ToLowerInvariant() switch
+        {
+            "regular" => FontWeights.Regular,
+            "medium" => FontWeights.Medium,
+            "bold" => FontWeights.Bold,
+            _ => FontWeights.SemiBold
+        };
+        DigitalClockDateText.Tag = _settings.DigitalClockShowDate ? "True" : "False";
+    }
 
     public void ApplyClockPageStyle()
     {

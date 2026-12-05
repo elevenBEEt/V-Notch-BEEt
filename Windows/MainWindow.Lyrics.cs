@@ -249,12 +249,22 @@ public partial class MainWindow
 
     private async Task FetchSubtitlesForTrack(MediaInfo info, bool force = false)
     {
-        if (!CanFetchSyncedText) return;
+        if (!CanFetchSyncedText)
+        {
+            // Collapsed notch: still load lyrics so the compact view can show the current line.
+            if (!_cleanedUp && !_isExpanded && _isMusicCompactMode) await TryFetchYouTubeMusicLyricsAsync(info, force);
+            return;
+        }
         if (!_settings.EnableYouTubeSubtitles || _settings.EnableLocalOnlyMode)
         {
             HideLyricsWidget();
             return;
         }
+
+        // YouTube Music reports a real title/artist, so try synced lyrics first and
+        // fall back to YouTube subtitles when no provider has the song.
+        if (await TryFetchYouTubeMusicLyricsAsync(info, force)) return;
+        if (!CanFetchSyncedText) return;
 
         string videoId = info.YouTubeVideoId ?? "";
         string rawTrackIdentity = $"{info.CurrentTrack}|{info.CurrentArtist}";
@@ -347,6 +357,117 @@ public partial class MainWindow
 
                 ApplySyncedLines(subtitles, info, provider: "YouTube");
             }, searchKey: trackKey);
+    }
+
+    private string _ytMusicLyricsKey = "";
+    private bool _ytMusicLyricsHit;
+    private bool _ytMusicLyricsShown;
+    private string _lastCompactLyricLine = "";
+    private System.Windows.Threading.DispatcherTimer? _compactLyricTimer;
+
+    /// <summary>
+    /// Looks up synced lyrics for a YouTube/YouTube Music track by title, artist and duration.
+    /// Returns true when the request was handled (lyrics shown, or superseded by a newer
+    /// request) and false when no provider had lyrics, so the caller can use subtitles.
+    /// </summary>
+    private async Task<bool> TryFetchYouTubeMusicLyricsAsync(MediaInfo info, bool force)
+    {
+        if (!_settings.EnableOnlineLyrics ||
+            string.IsNullOrWhiteSpace(info.CurrentTrack) ||
+            string.IsNullOrWhiteSpace(info.CurrentArtist) ||
+            info.Duration <= TimeSpan.Zero ||
+            MediaPlatformExtensions.ParsePlatform(info.CurrentArtist) is MediaPlatform.YouTube or MediaPlatform.Browser)
+        {
+            return false;
+        }
+
+        string key = $"ytm:{info.CurrentTrack}|{info.CurrentArtist}";
+        if (!force && key == _ytMusicLyricsKey)
+        {
+            bool cached = _ytMusicLyricsHit && key == _lyricsTrackKey;
+            if (cached && !_ytMusicLyricsShown && CanFetchSyncedText && _currentLyrics is { Count: > 0 })
+            {
+                _ytMusicLyricsShown = true;
+                ApplySyncedLines(_currentLyrics, info, provider: _lyricsProvider);
+            }
+            return cached;
+        }
+
+        int generation = ++_lyricsFetchGeneration;
+        _ytMusicLyricsKey = key;
+        _ytMusicLyricsHit = false;
+        _ytMusicLyricsShown = false;
+        _lyricsTrackKey = key;
+        _syncedTextSource = SyncedTextSource.SpotifyLyrics;
+        _subtitleRequestKey = null;
+        _subtitleSearchController.Invalidate();
+
+        _currentLyrics = null;
+        _currentLyricIndex = -1;
+        _lyricsProvider = "";
+        if (_isLyricsActive || _isExpanded)
+            ShowLyricsSearchState(isYouTube: false);
+
+        bool IsCurrent() => generation == _lyricsFetchGeneration && key == _lyricsTrackKey &&
+            (CanFetchSyncedText || (!_cleanedUp && !_isExpanded && _isMusicCompactMode));
+
+        LyricsResult? presented = null;
+        void PresentAvailable(LyricsResult result)
+        {
+            if (!IsCurrent() || ReferenceEquals(presented, result)) return;
+            if (presented != null && HasWordSyncedLines(presented.Lines) && !HasWordSyncedLines(result.Lines)) return;
+            presented = result;
+            _ytMusicLyricsHit = true;
+            if (CanFetchSyncedText)
+            {
+                _ytMusicLyricsShown = true;
+                ApplySyncedLines(result.Lines, info, provider: result.Provider);
+            }
+            else
+            {
+                _currentLyrics = result.Lines;
+                _currentLyricIndex = -1;
+                _lyricsProvider = result.Provider?.Trim() ?? "";
+            }
+            EnsureCompactLyricTimer();
+        }
+
+        LyricsResult? lyrics = await _lyricsService.FetchSyncedLyricsAsync(
+            info.CurrentTrack, info.CurrentArtist, (int)info.Duration.TotalSeconds, _settings.LyricsProviderPriority,
+            onLyricsAvailable: result => Dispatcher.BeginInvoke(new Action(() => PresentAvailable(result))));
+
+        if (generation != _lyricsFetchGeneration || key != _lyricsTrackKey) return true;
+        if (!IsCurrent()) { _lyricsTrackKey = ""; _ytMusicLyricsKey = ""; return true; }
+
+        if (lyrics != null) PresentAvailable(lyrics);
+        return presented != null;
+    }
+
+    private string? GetCompactLyricLine()
+    {
+        if (!_ytMusicLyricsHit || _ytMusicLyricsKey != _lyricsTrackKey || _currentLyrics is not { Count: > 0 })
+            return null;
+        int idx = FindCurrentLyricIndex();
+        if (idx < 0) return null;
+        string text = _currentLyrics[idx].Text?.Trim() ?? "";
+        return text.Length == 0 ? null : text;
+    }
+
+    private void EnsureCompactLyricTimer()
+    {
+        if (_compactLyricTimer != null) return;
+        _compactLyricTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _compactLyricTimer.Tick += (_, _) =>
+        {
+            if (_cleanedUp || _isExpanded || _isAnimating || !_isMusicCompactMode ||
+                CompactHoverInfo.Visibility != Visibility.Visible)
+                return;
+            string line = GetCompactLyricLine() ?? "";
+            if (line == _lastCompactLyricLine) return;
+            _lastCompactLyricLine = line;
+            UpdateCompactMarquee();
+        };
+        _compactLyricTimer.Start();
     }
 
     private async Task<string> ResolveSubtitleVideoIdAsync(MediaInfo info, string videoId)
@@ -1374,6 +1495,10 @@ public partial class MainWindow
         _subtitleRequestKey = null;
         _resolvedSubtitleTrackIdentity = "";
         _lastKnownYouTubeVideoId = "";
+        _ytMusicLyricsKey = "";
+        _ytMusicLyricsHit = false;
+        _ytMusicLyricsShown = false;
+        _lastCompactLyricLine = "";
         _lyricsTrackKey = "";
         _currentLyrics = null;
         _currentLyricIndex = -1;

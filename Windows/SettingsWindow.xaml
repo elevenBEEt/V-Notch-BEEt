@@ -1693,6 +1693,27 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <Border Style="{StaticResource SettingRowBorder}">
+                                            <StackPanel>
+                                                <TextBlock x:Name="DigitalClockStyleLabel" Text="Digital clock style" Style="{StaticResource SettingTitleText}"/>
+                                                <TextBlock x:Name="DigitalClockStyleHint" Text="How the Digital clock widget looks in the expanded notch."
+                                                           Style="{StaticResource SettingHintText}"
+                                                           Margin="0,4,0,8"/>
+                                                <ComboBox x:Name="DigitalClockWeightCombo" SelectionChanged="DigitalClockSetting_Changed">
+                                                    <ComboBoxItem Content="Regular" Tag="regular"/>
+                                                    <ComboBoxItem Content="Medium" Tag="medium"/>
+                                                    <ComboBoxItem Content="Semibold" Tag="semibold"/>
+                                                    <ComboBoxItem Content="Bold" Tag="bold"/>
+                                                </ComboBox>
+                                                <CheckBox x:Name="DigitalClock12HourCheck" Content="12-hour time (no AM/PM)" Margin="0,10,0,0"
+                                                          Checked="DigitalClockSetting_Changed" Unchecked="DigitalClockSetting_Changed"/>
+                                                <CheckBox x:Name="DigitalClockShowDateCheck" Content="Show date above the time" Margin="0,8,0,0"
+                                                          Checked="DigitalClockSetting_Changed" Unchecked="DigitalClockSetting_Changed"/>
+                                                <CheckBox x:Name="DigitalClockStackedCheck" Content="Stack hours over minutes" Margin="0,8,0,0"
+                                                          Checked="DigitalClockSetting_Changed" Unchecked="DigitalClockSetting_Changed"/>
+                                            </StackPanel>
+                                        </Border>
+
 
 
 

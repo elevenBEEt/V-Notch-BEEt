@@ -10,6 +10,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly IMediaDetectionService _mediaService;
     private readonly IDispatcherService _dispatcher;
     private readonly MediaUpdateQueue _mediaUpdates;
+    private static readonly TimeSpan PausedMediaCheckInterval = TimeSpan.FromSeconds(5);
+    private readonly PausedMediaFilter _pausedMedia = new();
+    private readonly System.Threading.Timer _pausedMediaTimer;
+    private bool _isDisposed;
 
     [ObservableProperty] private NotchView _currentView = NotchView.Compact;
     [ObservableProperty] private bool _isExpanded;
@@ -38,6 +42,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         AudioMixer = new(volumeService);
         _mediaUpdates = new(dispatcher.BeginInvokeBackground, ApplyMediaUpdate);
         _mediaService.MediaChanged += OnMediaChanged;
+        _pausedMediaTimer = new System.Threading.Timer(
+            _ => _dispatcher.BeginInvoke(CheckPausedMedia),
+            null, PausedMediaCheckInterval, PausedMediaCheckInterval);
 
         if (_coordinator != null)
         {
@@ -68,6 +75,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         if (!_mediaService.AcceptsMediaUpdate(info)) return;
         if (info.IsThumbnailOnlyUpdate)
         {
+            // Artwork for media hidden after a long pause stays hidden.
+            if (_pausedMedia.IsHiding) return;
             var current = Media.CurrentInfo;
             if (current == null || !MediaUpdateQueue.SameTrack(current, info)) return;
             // Artwork completion can arrive after play/pause or a seek. Preserve
@@ -78,9 +87,26 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrEmpty(info.YouTubeVideoId)) merged.YouTubeVideoId = info.YouTubeVideoId;
             info = merged;
         }
+        else
+        {
+            info = _pausedMedia.Filter(info, DateTime.UtcNow);
+        }
+        PublishMedia(info);
+    }
+
+    private void PublishMedia(MediaInfo info)
+    {
         Media.Update(info);
         Progress.Update(info);
         MediaInfoUpdated?.Invoke(this, info);
+    }
+
+    // Media paused for a minute switches to "nothing playing", but never while the
+    // notch is open: then it waits until the notch closes.
+    private void CheckPausedMedia()
+    {
+        if (_isDisposed || IsExpanded || !_pausedMedia.ShouldHideNow(DateTime.UtcNow)) return;
+        PublishMedia(_pausedMedia.Hide());
     }
 
     [RelayCommand]
@@ -105,6 +131,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _isDisposed = true;
+        _pausedMediaTimer.Dispose();
         if (_coordinator != null)
         {
             _coordinator.StateChanged -= OnCoordinatorStateChanged;

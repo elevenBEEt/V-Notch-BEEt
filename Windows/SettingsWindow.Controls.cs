@@ -1075,6 +1075,23 @@ public partial class SettingsWindow
 
 
 
+    private void LoadDigitalClockSettings()
+    {
+        string weight = (_settings.DigitalClockWeight ?? "semibold").ToLowerInvariant();
+        DigitalClockWeightCombo.SelectedItem = DigitalClockWeightCombo.Items
+            .OfType<System.Windows.Controls.ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag as string, weight, StringComparison.Ordinal))
+            ?? DigitalClockWeightCombo.Items[2];
+        DigitalClock12HourCheck.IsChecked = _settings.DigitalClockUse12Hour;
+        DigitalClockShowDateCheck.IsChecked = _settings.DigitalClockShowDate;
+        DigitalClockStackedCheck.IsChecked = _settings.DigitalClockStacked;
+    }
+
+    private void DigitalClockSetting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_isLoadingSettings) PushLivePreview();
+    }
+
     private void PopulateClockPageStyleCombo()
     {
         if (ClockPageStyleCombo == null) return;

@@ -31,6 +31,12 @@ internal static class AnimationPrimitives
     public static readonly DampedSpringEase _easeThumbSpring = Freeze(new DampedSpringEase());
     public static readonly SineEase _easeSineInOut = Freeze(new SineEase { EasingMode = EasingMode.EaseInOut });
     public static readonly DampedSpringEase _easeHapticBounce = Freeze(new DampedSpringEase());
+    /// <summary>
+    /// Notch open/close/mini motion: goes slightly past the target size once (about 5% of the
+    /// change), then eases smoothly back to it. One overshoot, no back-and-forth oscillation.
+    /// Raise Amplitude for a bigger overshoot (0.4 is about 9%).
+    /// </summary>
+    public static readonly BackEase _easeNotchOvershoot = Freeze(new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.3 });
     public static readonly CubicBezierEase _easeAppleOut =
         Freeze(CubicBezierEase.FromEaseOutCurve(0.32, 0.72, 0.0, 1.0));
     public static readonly CubicBezierEase _easeUiOut =
@@ -54,6 +60,8 @@ internal static class AnimationPrimitives
 
     public static readonly Duration _dur600 = new(TimeSpan.FromMilliseconds(600));
     public static readonly Duration _dur500 = new(TimeSpan.FromMilliseconds(500));
+    /// <summary>Tab-to-tab switch: short so rapid tab changes snap instead of gliding.</summary>
+    public static readonly Duration TabSnapDuration = new(TimeSpan.FromMilliseconds(280));
     public static readonly Duration _dur450 = new(TimeSpan.FromMilliseconds(450));
     public static readonly Duration _dur400 = new(TimeSpan.FromMilliseconds(400));
     public static readonly Duration _dur350 = new(TimeSpan.FromMilliseconds(350));

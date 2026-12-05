@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -32,6 +33,34 @@ public class DigitalClock : NumberFlowText
             clock._lastRenderedMinute = -1;
             clock.UpdateText();
         }
+    }
+
+    /// <summary>12-hour time without AM/PM (Apple style, e.g. "2:32") instead of 24-hour "14:32".</summary>
+    public static readonly DependencyProperty Use12HourProperty =
+        DependencyProperty.Register(
+            nameof(Use12Hour),
+            typeof(bool),
+            typeof(DigitalClock),
+            new PropertyMetadata(false, OnIsStackedChanged));
+
+    public bool Use12Hour
+    {
+        get => (bool)GetValue(Use12HourProperty);
+        set => SetValue(Use12HourProperty, value);
+    }
+
+    /// <summary>Short date for an optional line above the time (e.g. "Sat 6 Dec"), refreshed with the clock.</summary>
+    public static readonly DependencyProperty DateTextProperty =
+        DependencyProperty.Register(
+            nameof(DateText),
+            typeof(string),
+            typeof(DigitalClock),
+            new PropertyMetadata(string.Empty));
+
+    public string DateText
+    {
+        get => (string)GetValue(DateTextProperty);
+        private set => SetValue(DateTextProperty, value);
     }
 
     public DigitalClock()
@@ -79,13 +108,11 @@ public class DigitalClock : NumberFlowText
         if (minuteKey == _lastRenderedMinute) return;
         _lastRenderedMinute = minuteKey;
 
-        if (IsStacked)
-        {
-            Text = $"{now:HH}\n{now:mm}";
-        }
-        else
-        {
-            Text = now.ToString("HH:mm");
-        }
+        string hours = Use12Hour
+            ? (now.Hour % 12 == 0 ? 12 : now.Hour % 12).ToString(CultureInfo.InvariantCulture)
+            : now.ToString("HH", CultureInfo.InvariantCulture);
+        string minutes = now.ToString("mm", CultureInfo.InvariantCulture);
+        Text = IsStacked ? $"{hours}\n{minutes}" : $"{hours}:{minutes}";
+        DateText = now.ToString("ddd d MMM", CultureInfo.CurrentCulture);
     }
 }

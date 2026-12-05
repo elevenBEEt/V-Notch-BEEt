@@ -216,6 +216,12 @@ public partial class NotchSettings : IJsonOnDeserialized
     public string VisibleNavTabs { get; set; } = "Media,Secondary,Timer,AudioMixer,Camera,AiUsage";
     public string ClockPageStyle { get; set; } = "analog";
 
+    // Digital clock widget style (expanded notch).
+    public bool DigitalClockUse12Hour { get; set; } = false;
+    public string DigitalClockWeight { get; set; } = "semibold";
+    public bool DigitalClockShowDate { get; set; } = false;
+    public bool DigitalClockStacked { get; set; } = false;
+
     public string ProcessPriority { get; set; } = "Normal";
     public int GpuPreference { get; set; } = 0;
 

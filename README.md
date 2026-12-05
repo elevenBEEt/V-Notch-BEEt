@@ -1,3 +1,70 @@
+# V-Notch BEEt
+
+> A personal fork of **[V-Notch](https://github.com/w0otdev/V-Notch)** by w0otdev & viper1aa, with my own tweaks.
+> This is **not** an official V-Notch release. All credit for the original app goes to its authors.
+
+| | |
+|---|---|
+| **Version** | V-Notch BEEt, based on **V-Notch 2.5.0** |
+| **Upstream base** | V-Notch `master` at commit `e5bbb5f` (merge of PR #76) |
+| **Releases** | None. Build it from source (see below). |
+| **Name in the app** | Windows, tray menu and installer show **B-Window** |
+
+## What this fork changes
+
+**Notch behaviour**
+- **Mini notch:** while a window covers the top centre of the screen (for example a maximised browser), the closed notch shrinks to a small pill and hides the cover art, so it stays out of the way of tab strips. Closing the open notch goes straight to the mini pill.
+- **Exact hover:** only hovering on the notch itself opens it. The old 60 px area around it no longer counts, so reaching for a browser's new-tab button does not open it by accident.
+- **Paused media:** media that has stayed paused for 1 minute (for example a paused YouTube tab) is replaced by the normal "nothing playing" state. Pressing play brings it back.
+
+**Animations and navigation**
+- **Opening and closing** overshoot slightly once and settle, with no wobble.
+- **Switching tabs** snaps quickly (280 ms) instead of gliding.
+- **Two-finger trackpad swipe** left or right over the open notch switches tabs, one tab per swipe.
+
+**Clock**
+- **Apple-style digital clock** widget (SF Pro Display), with new settings under *Settings → Digital clock style*: font weight, 12-hour time without AM/PM, a date line above the time, and hours stacked over minutes.
+- **Tapping the clock** opens the Clock & Timer page for every clock style. Before, only the analog clock did, and the others closed the notch.
+
+**Lyrics**
+- **YouTube Music synced lyrics**, with YouTube subtitles as a fallback, and the current lyric line shown in the closed notch.
+
+**Start-up and control**
+- **Faster start-up:** features that are not needed for the first frame (live translation, the notification listener, pre-building the open view) start right after the notch appears. Every start writes a `STARTUP` timeline to `vnotch-debug.log`.
+- **Start/close toggle:** `V-Notch.exe --toggle` closes a running notch cleanly (like tray → Exit), or starts it if it is not running. Point a shortcut with a key such as Ctrl+Alt+N at it.
+
+## Build and run
+
+Requirements: Windows 10 (19041+) or 11 x64, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), [Rust](https://rustup.rs) (stable, MSVC toolchain), and the Visual Studio Build Tools with the C++ workload.
+
+```powershell
+# 1. Native library
+cd rust
+cargo build --release -p vnotch-ffi
+cd ..
+
+# 2. App (ReadyToRun build starts faster than a plain dotnet build)
+dotnet publish V-Notch.csproj -c Release -r win-x64 --self-contained false `
+  -p:PublishReadyToRun=true -p:PublishSingleFile=false -o artifacts\local-r2r
+
+# 3. Run
+.\artifacts\local-r2r\V-Notch.exe
+```
+
+Run the Rust and .NET builds from PowerShell or a Developer prompt, not Git Bash: Git Bash's own `link.exe` hides the MSVC linker.
+
+For a start/close hotkey, create a shortcut to `artifacts\local-r2r\V-Notch.exe` with the argument `--toggle`, place it in the Start Menu, and set its *Shortcut key*.
+
+## License
+
+Same as upstream: Apache License 2.0 (see [LICENSE](LICENSE)). The changes made in this fork are listed above.
+
+---
+
+## Original V-Notch README
+
+The upstream README follows unchanged. Its download links, badges and release notes refer to the official V-Notch project, not to this fork.
+
 <p align="center">
   <img src="Assets/logo.png" width="100" height="100" alt="V-Notch">
 </p>

@@ -218,7 +218,9 @@ public partial class MainWindow : Window
         VNotch.Services.Clipboard.ClipboardHistoryStore? clipboardHistoryStore = null,
         Func<AudioMixerService>? audioMixerFactory = null, Func<IVolumeService>? volumeFactory = null)
     {
+        StartupTimeline.Mark("mw-ctor");
         InitializeComponent();
+        StartupTimeline.Mark("mw-xaml-loaded");
         SettingsButton.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler((sender, e) =>
         {
             if (e.ChangedButton == MouseButton.Left)
@@ -287,6 +289,7 @@ public partial class MainWindow : Window
         _isExpandedCheck = () => _isExpanded || _isMusicExpanded;
         _viewModel.Progress.IsExpandedCheck = _isExpandedCheck;
         _viewModel.MediaInfoUpdated += ViewModel_MediaInfoUpdated;
+        StartupTimeline.Mark("mw-presenters");
         AnimationPrimitives.ApplyFpsToTree(this);
         _settingsService = settingsService;
         _settings = _settingsService.Load();
@@ -333,6 +336,7 @@ public partial class MainWindow : Window
 
         _systemMonitorModule = systemMonitorModule;
         InitializeSystemMonitorPresenter();
+        StartupTimeline.Mark("mw-modules");
 
         _collapsedWidth = GetCollapsedWidth();
         _collapsedHeight = GetCollapsedHeight();
@@ -424,11 +428,15 @@ public partial class MainWindow : Window
         Loaded += MainWindow_Loaded;
         Deactivated += MainWindow_Deactivated;
 
+        StartupTimeline.Mark("mw-timers");
         InitializeClipboardHistory(clipboardHistoryStore);
+        StartupTimeline.Mark("mw-clipboard");
         InitializeGestureController();
         _bluetoothController = new BluetoothNotificationController();
         InitializeBluetoothNotificationController();
         InitializeIdleAutoHide();
+        InitializeMiniNotch();
+        StartupTimeline.Mark("mw-ctor-done");
     }
 #pragma warning restore S107
 
@@ -523,14 +531,15 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        StartupTimeline.Mark("mw-loaded");
         InitializeSessionUnlockFeedback();
         _invisibleHotkey ??= new VNotch.Controllers.InvisibleHotkeyController(this, ToggleInvisibleMode);
         _overlayWindow.Initialize();
         _spotlightController.Initialize(this, _settings);
-        InitializeLiveTranslation();
         _clipboardListener.Start();
-        InitializeAppNotificationBanner();
         InitializeAiQuotaPreview();
+        InitializeTrackpadTabSwipe();
+        StartupTimeline.Mark("mw-loaded-init");
 
         try
         {
@@ -552,8 +561,10 @@ public partial class MainWindow : Window
             SetTrayIcon(IconGenerator.CreateNotchIcon(16));
         }
 
+        StartupTimeline.Mark("mw-tray-icon");
         ApplySettings();
         ConfigureOverlayWindow();
+        StartupTimeline.Mark("mw-settings-applied");
         ApplyNotchPlacement();
         StartZOrderWatchdog();
         UpdateFullscreenAutoHideState(OverlayWindowController.GetForegroundWindowHandle(), force: true);
@@ -566,7 +577,17 @@ public partial class MainWindow : Window
         }
         CheckForUpdatesAsync().SafeFireAndForget("UPDATE-CHECK");
 
-        PrepareFirstOpenUi();
+        StartupTimeline.Mark("mw-placed");
+
+        // Not needed for the notch to appear: run right after its first frame instead of
+        // before it (saves ~200 ms of start-up). All three are idempotent and null-safe.
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_cleanedUp) return;
+            PrepareFirstOpenUi();
+            InitializeLiveTranslation();
+            InitializeAppNotificationBanner();
+        }), DispatcherPriority.Background);
 
         if (IsEffectivelyNotchVisible)
         {
@@ -775,6 +796,8 @@ public partial class MainWindow : Window
         CompositionTarget.Rendering -= CompositionTarget_Rendering_DebugFps;
         DetachDesktopTransparentFrameHandler();
         DisposeIdleAutoHide();
+        DisposeMiniNotch();
+        DisposeTrackpadTabSwipe();
         _fullscreenController?.Dispose();
         DisposeCameraController();
         DisposeGestureController();
@@ -1867,6 +1890,7 @@ public partial class MainWindow : Window
     }
     private void NotchWrapper_MouseEnter(object sender, MouseEventArgs e)
     {
+        ExitMiniNotch();
         _hoverCollapseTimer.Stop();
         _hoverCollapseTimer.Interval = TimeSpan.FromMilliseconds(_settings.HoverCollapseDelay);
         AnimateNotchHover(true);
@@ -1931,7 +1955,11 @@ public partial class MainWindow : Window
 
     private void HoverService_HoverEnter(object? sender, EventArgs e)
     {
-        Dispatcher.BeginInvoke(new Action(QueueHoverExpand));
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            ExitMiniNotch();
+            QueueHoverExpand();
+        }));
     }
 
     private void HoverService_HoverLeave(object? sender, EventArgs e)
@@ -2477,6 +2505,13 @@ public partial class MainWindow : Window
         if (IsGreetingInteractionBlocked) return;
         CleanupBeforeShutdown();
         App.RequestShutdownAsync().SafeFireAndForget("APP-SHUTDOWN");
+    }
+
+    /// <summary>Hotkey toggle (<c>--toggle</c>) closes the app the same way as tray Exit.</summary>
+    internal void ExitFromToggle()
+    {
+        CleanupBeforeShutdown();
+        App.RequestShutdownAsync().SafeFireAndForget("APP-TOGGLE");
     }
 
     private void Restart_Click(object sender, RoutedEventArgs e)
