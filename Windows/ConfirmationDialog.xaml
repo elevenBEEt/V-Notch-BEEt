@@ -44,7 +44,7 @@
             <Setter Property="TextOptions.TextHintingMode" Value="Animated"/>
         </Style>
 
-        <!-- Native V-Notch Cancel / Standard Button -->
+        <!-- Native B-Window Cancel / Standard Button -->
         <Style x:Key="DialogButton" TargetType="Button">
             <Setter Property="MinHeight" Value="44"/>
             <Setter Property="MinWidth" Value="100"/>
@@ -102,7 +102,7 @@
             </Setter>
         </Style>
 
-        <!-- Native V-Notch Primary Confirm Button (White filled) -->
+        <!-- Native B-Window Primary Confirm Button (White filled) -->
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
             <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
@@ -142,7 +142,7 @@
             </Setter>
         </Style>
 
-        <!-- Native V-Notch Danger Confirm Button (Red filled) -->
+        <!-- Native B-Window Danger Confirm Button (Red filled) -->
         <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
             <Setter Property="Background" Value="#D9383A"/>
             <Setter Property="Foreground" Value="#C8C8C8"/>

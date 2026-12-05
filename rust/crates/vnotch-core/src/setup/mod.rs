@@ -9,7 +9,14 @@ pub mod paths;
 pub mod uninstall;
 
 /// Canonical application name.
+///
+/// Also keys the `AppData` folders, the `Run` registry value and `Software\V-Notch`,
+/// so it stays unchanged to keep existing installs working.
 pub const APP_NAME: &str = "V-Notch";
+/// User-visible product name: shortcut names/descriptions and Add/Remove Programs.
+pub const APP_DISPLAY_NAME: &str = "B-Window";
+/// Shortcut names to clean up, current first, then the pre-rename `APP_NAME` ones.
+pub const SHORTCUT_NAMES: [&str; 2] = [APP_DISPLAY_NAME, APP_NAME];
 /// Primary executable filename.
 pub const APP_EXE_NAME: &str = "V-Notch.exe";
 /// Standalone uninstaller executable filename.

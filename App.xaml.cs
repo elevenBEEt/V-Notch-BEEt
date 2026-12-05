@@ -234,8 +234,8 @@ public partial class App : Application
         try
         {
             MessageBox.Show(
-                $"V-Notch encountered a fatal error during startup and must close.\n\nCrash details saved to:\n{CrashReporter.CrashLogPath}\n\nError: {ex.Message}",
-                "V-Notch Startup Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                $"B-Window encountered a fatal error during startup and must close.\n\nCrash details saved to:\n{CrashReporter.CrashLogPath}\n\nError: {ex.Message}",
+                "B-Window Startup Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch
         {
@@ -298,7 +298,7 @@ public partial class App : Application
 
         if (!ownsMutex)
         {
-            MessageBox.Show(Loc.Get("error.alreadyRunning"), "V-Notch",
+            MessageBox.Show(Loc.Get("error.alreadyRunning"), "B-Window",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return false;
@@ -359,7 +359,7 @@ public partial class App : Application
             string message = Loc.Get("app.fatalClose", $"{RuntimeLog.LogPath}\n{CrashReporter.CrashLogPath}");
             MessageBox.Show(
                 message,
-                "V-Notch Error",
+                "B-Window Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }

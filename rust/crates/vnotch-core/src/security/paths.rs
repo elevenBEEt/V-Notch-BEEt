@@ -30,7 +30,8 @@ pub enum SafeDeleteMode {
     File = 0,
     /// Validate entire subtree first, then delete files and directories bottom-up.
     Directory = 1,
-    /// Delete `V-Notch.lnk` inside the directory and remove the folder if empty.
+    /// Delete `B-Window.lnk` (and legacy `V-Notch.lnk`) inside the directory, then
+    /// remove the folder if empty.
     ShortcutDirectory = 2,
 }
 
@@ -427,16 +428,18 @@ fn delete_shortcut_dir(
     if !is_directory_attr(meta.attributes) {
         return Ok(());
     }
-    let shortcut = path.join("V-Notch.lnk");
-    if let Some(lnk_meta) = inspector.inspect_entry(&shortcut)?
-        && is_reparse_point_attr(lnk_meta.attributes)
-        && is_blocked_reparse_tag(lnk_meta.reparse_tag)
-    {
-        return Err(VnCoreError::Failure(
-            "shortcut is a blocked reparse point".to_owned(),
-        ));
+    for name in crate::setup::SHORTCUT_NAMES {
+        let shortcut = path.join(format!("{name}.lnk"));
+        if let Some(lnk_meta) = inspector.inspect_entry(&shortcut)?
+            && is_reparse_point_attr(lnk_meta.attributes)
+            && is_blocked_reparse_tag(lnk_meta.reparse_tag)
+        {
+            return Err(VnCoreError::Failure(
+                "shortcut is a blocked reparse point".to_owned(),
+            ));
+        }
+        remove_file_if_present(&shortcut)?;
     }
-    remove_file_if_present(&shortcut)?;
     let mut remaining = fs::read_dir(path).map_err(|e| VnCoreError::Failure(e.to_string()))?;
     if remaining.next().is_none() {
         let _ = fs::remove_dir(path);

@@ -64,7 +64,7 @@ public partial class MainWindow
         if (visibleAlerts.Count == 0) return;
         PresentAppNotificationBanner(new AppNotificationInfo
         {
-            AppName = "V-Notch",
+            AppName = "B-Window",
             AppIcon = Icon,
         }, isQuotaAlert: true, quotaAlerts: visibleAlerts);
     }

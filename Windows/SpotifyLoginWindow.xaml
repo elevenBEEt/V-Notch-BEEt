@@ -151,7 +151,7 @@
             <!-- Hint Text -->
             <TextBlock x:Name="HintText"
                        Grid.Row="1"
-                       Text="Sign in once. V-Notch will detect the Spotify session automatically."
+                       Text="Sign in once. B-Window will detect the Spotify session automatically."
                        Foreground="{StaticResource MutedText}"
                        FontSize="11.5"
                        FontWeight="Bold"

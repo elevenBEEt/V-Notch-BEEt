@@ -46,8 +46,11 @@
     <AssemblyVersion>2.5.0.0</AssemblyVersion>
     <FileVersion>2.5.0.0</FileVersion>
     <Authors>w0otdev, viper1aa</Authors>
-    <Company>V-Notch</Company>
-    <Product>V-Notch</Product>
+    <Company>B-Window</Company>
+    <Product>B-Window</Product>
+    <!-- Shown as the process description in Task Manager / the volume mixer.
+         AssemblyName stays V-Notch so the exe name and pack URIs don't change. -->
+    <AssemblyTitle>B-Window</AssemblyTitle>
     <Copyright>Copyright © 2026 w0otdev &amp; viper1aa</Copyright>
     <PackageId>V-Notch</PackageId>
     <PackageProjectUrl>https://github.com/w0otdev/V-Notch</PackageProjectUrl>

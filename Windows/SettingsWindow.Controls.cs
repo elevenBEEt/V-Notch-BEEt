@@ -1202,7 +1202,7 @@ public partial class SettingsWindow
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Filter = "V-Notch Settings (*.vns)|*.vns|All Files (*.*)|*.*",
+                Filter = "B-Window Settings (*.vns)|*.vns|All Files (*.*)|*.*",
                 DefaultExt = ".vns",
                 FileName = $"VNotch-Settings-{DateTime.Now:yyyyMMdd-HHmmss}.vns",
                 Title = Loc.Get("settings.exportSettings")
@@ -1261,7 +1261,7 @@ public partial class SettingsWindow
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "V-Notch Settings (*.vns;*.json)|*.vns;*.json|V-Notch Settings (*.vns)|*.vns|JSON Files (*.json)|*.json|All Files (*.*)|*.*",
+                Filter = "B-Window Settings (*.vns;*.json)|*.vns;*.json|B-Window Settings (*.vns)|*.vns|JSON Files (*.json)|*.json|All Files (*.*)|*.*",
                 DefaultExt = ".vns",
                 Title = Loc.Get("settings.importSettings")
             };
