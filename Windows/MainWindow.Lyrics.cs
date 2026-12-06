@@ -121,6 +121,19 @@ public partial class MainWindow
 
         string trackKey = $"{info.CurrentTrack}|{info.CurrentArtist}";
 
+        // The closed notch already loaded this song's lyrics: show them at once instead of
+        // clearing them and searching again.
+        if (info.Platform == MediaPlatform.Spotify && _ytMusicLyricsHit && _currentLyrics is { Count: > 0 } &&
+            _ytMusicLyricsKey == $"ytm:{trackKey}" && _lyricsTrackKey == _ytMusicLyricsKey)
+        {
+            if (!_isLyricsActive || _isLyricsSearchVisible)
+            {
+                _ytMusicLyricsShown = true;
+                ApplySyncedLines(_currentLyrics, info, provider: _lyricsProvider);
+            }
+            return;
+        }
+
         if (trackKey == _lyricsTrackKey && (_currentLyrics != null && _currentLyrics.Count > 0 || !_isLyricsActive)) return;
         int generation = ++_lyricsFetchGeneration;
         _lyricsTrackKey = trackKey;

@@ -514,9 +514,19 @@ impl MediaEngineHost {
             return;
         }
         let is_live = self.classify_and_init_sync(winner, now_ticks);
-        self.progress
-            .lock()
-            .on_media_snapshot(build_progress_snapshot(winner, plat, is_live), now_ticks);
+        let track_changed = {
+            let current = self.snapshot.read();
+            !current.track.is_empty()
+                && (current.track != clean_title || current.artist != clean_artist)
+        };
+        {
+            let mut progress = self.progress.lock();
+            if track_changed {
+                // A skip keeps the same session: let the new track's position through.
+                progress.notify_track_changed(now_ticks);
+            }
+            progress.on_media_snapshot(build_progress_snapshot(winner, plat, is_live), now_ticks);
+        }
         let is_pinned = self.update_pin_on_winner(winner, &clean_title);
         let yt_id = self.resolve_youtube_video_id(winner, (plat, &clean_title), windows);
         let is_pip = windows.iter().any(|w| is_pip_title(&w.title));
