@@ -5,8 +5,8 @@
 
 | | |
 |---|---|
-| **Version** | V-Notch BEEt, based on **V-Notch 2.5.0** |
-| **Upstream base** | V-Notch `master` at commit `e5bbb5f` (merge of PR #76) |
+| **Version** | V-Notch BEEt, based on **V-Notch 2.5.1** |
+| **Upstream base** | V-Notch `master` at commit `0005080` (merge of PR #82) |
 | **Releases** | None. Build it from source (see below). |
 | **Name in the app** | Unchanged: windows, tray menu and installer show **V-Notch** |
 

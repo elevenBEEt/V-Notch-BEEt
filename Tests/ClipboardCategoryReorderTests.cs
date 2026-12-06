@@ -168,6 +168,27 @@ public sealed class ClipboardCategoryReorderTests
     });
 
     [Fact]
+    public void CategoryChipsShrinkToFitANarrowTrayAndGrowBackWhenWide() => RunWithTray(async (tray, _, _) =>
+    {
+        var window = Window.GetWindow(tray)!;
+        var panel = (ItemsControl)tray.FindName("CategoryPanel");
+        double fullWidth = panel.ActualWidth;
+        double narrow = Math.Round(fullWidth * 0.8) + 24; // tray margins are 12 on each side
+        window.Width = narrow;
+        tray.Width = narrow;
+        for (int i = 0; i < 4; i++) { tray.UpdateLayout(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
+        Assert.True(Field<double>(tray, "_categoryChipScale") < 1.0);
+        Assert.True(panel.ActualWidth <= Scroll(tray).ViewportWidth + 0.5,
+            $"chips {panel.ActualWidth:F1} wider than row {Scroll(tray).ViewportWidth:F1}");
+        SaveDragSnapshot(tray, "clipboard-tags-fit-narrow.png");
+
+        window.Width = 2400;
+        tray.Width = 2400;
+        for (int i = 0; i < 4; i++) { tray.UpdateLayout(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
+        Assert.Equal(1.0, Field<double>(tray, "_categoryChipScale"));
+    });
+
+    [Fact]
     public void ReleaseAfterScrollingUsesTheLatestViewportGeometry() => RunWithTray(async (tray, store, _) =>
     {
         var window = Window.GetWindow(tray)!;
@@ -291,7 +312,8 @@ public sealed class ClipboardCategoryReorderTests
             SaveDragSnapshot(tray, "clipboard-tags-02-shift.png");
             await Task.Delay(150);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Assert.InRange(neighbor.RenderTransform.Value.OffsetX, source.ActualWidth + 5, source.ActualWidth + 7);
+            double span = source.ActualWidth + source.Margin.Left + source.Margin.Right;
+            Assert.InRange(neighbor.RenderTransform.Value.OffsetX, span - 1, span + 1);
             Invoke(tray, "UpdateCategoryReorder", point);
             Assert.Equal("Text", Field<string?>(tray, "_categoryReorderBeforeId"));
             Assert.Equal(Visibility.Visible, ((FrameworkElement)tray.FindName("CategoryReorderMarker")).Visibility);
@@ -332,7 +354,7 @@ public sealed class ClipboardCategoryReorderTests
             var point = neighbor.TranslatePoint(new Point(1, neighbor.ActualHeight / 2), Scroll(tray));
             StageDrag(tray, "Work");
             Invoke(tray, "UpdateCategoryReorder", point);
-            Assert.Equal(source.ActualWidth + 6, neighbor.RenderTransform.Value.OffsetX, 2);
+            Assert.Equal(source.ActualWidth + source.Margin.Left + source.Margin.Right, neighbor.RenderTransform.Value.OffsetX, 2);
             foreach (var transform in ((TransformGroup)neighbor.RenderTransform).Children)
                 Assert.False(transform.HasAnimatedProperties);
             Assert.False(((ScaleTransform)tray.FindName("CategoryReorderGhostScale")).HasAnimatedProperties);

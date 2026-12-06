@@ -7,6 +7,7 @@
  xmlns:local="clr-namespace:VNotch.Controls"
  xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
  xmlns:svc="clr-namespace:VNotch.Services"
+ xmlns:sys="clr-namespace:System;assembly=mscorlib"
  Focusable="False" Background="Transparent" Foreground="White" PreviewKeyDown="Tray_PreviewKeyDown"
  UseLayoutRounding="False" SnapsToDevicePixels="False" TextOptions.TextFormattingMode="Ideal"
  TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Animated"
@@ -15,6 +16,16 @@
  <UserControl.Resources>
   <!-- The surface supplies entrance motion; the native popup supplies dismissal. -->
   <x:Static x:Key="{x:Static SystemParameters.MenuPopupAnimationKey}" Member="primitives:PopupAnimation.None"/>
+  <!-- Category chip sizes at full scale. ClipboardTray.CategoryFit.cs shrinks them together
+       when the chips are wider than the tray, so every category stays visible. -->
+  <sys:Double x:Key="CategoryChipFontSize">12</sys:Double>
+  <sys:Double x:Key="CategoryChipCountFontSize">11</sys:Double>
+  <sys:Double x:Key="CategoryChipIconSize">13</sys:Double>
+  <sys:Double x:Key="CategoryChipLockSize">10</sys:Double>
+  <Thickness x:Key="CategoryChipPadding">9,5</Thickness>
+  <Thickness x:Key="CategoryChipMargin">0,0,4,0</Thickness>
+  <Thickness x:Key="CategoryChipIconGap">0,0,4,0</Thickness>
+  <Thickness x:Key="CategoryChipCountGap">5,0,0,0</Thickness>
   <SolidColorBrush x:Key="TraySurfaceOverlay" Color="{x:Static models:ClipboardTrayTokens.SurfaceOverlay}"/>
   <SolidColorBrush x:Key="TrayDestructive" Color="#FF453A"/>
   <SolidColorBrush x:Key="TrayMutedForeground" Color="#8E8E93"/>
@@ -410,8 +421,8 @@
   <Style x:Key="CategoryButton" TargetType="Button">
    <Setter Property="FontFamily" Value="{StaticResource SFProDisplay}"/>
    <Setter Property="FontWeight" Value="Bold"/>
-   <Setter Property="Margin" Value="0,0,6,0"/>
-   <Setter Property="Padding" Value="12,5"/>
+   <Setter Property="Margin" Value="{DynamicResource CategoryChipMargin}"/>
+   <Setter Property="Padding" Value="{DynamicResource CategoryChipPadding}"/>
    <Setter Property="Background" Value="Transparent"/>
    <Setter Property="BorderThickness" Value="0"/>
    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -796,7 +807,7 @@
      <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type vm:ClipboardCategoryViewModel}">
       <Button Style="{StaticResource CategoryButton}">
        <StackPanel Orientation="Horizontal">
-        <local:TrayIcon Kind="{Binding IconKind}" Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+        <local:TrayIcon Kind="{Binding IconKind}" Width="{DynamicResource CategoryChipIconSize}" Height="{DynamicResource CategoryChipIconSize}" Margin="{DynamicResource CategoryChipIconGap}" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
          <local:TrayIcon.Style>
           <Style TargetType="local:TrayIcon">
            <Setter Property="Opacity" Value="0.78"/>
@@ -806,8 +817,8 @@
           </Style>
          </local:TrayIcon.Style>
         </local:TrayIcon>
-        <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource SFProDisplay}" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-        <flow:NumberFlowText Text="{Binding CountLabel}" RenderTransformOrigin="0.5,0.5" FontSize="11" FontWeight="Bold" FontFamily="{StaticResource SFProDisplay}" Margin="5,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+        <TextBlock Text="{Binding Label}" FontSize="{DynamicResource CategoryChipFontSize}" FontWeight="Bold" FontFamily="{StaticResource SFProDisplay}" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+        <flow:NumberFlowText Text="{Binding CountLabel}" RenderTransformOrigin="0.5,0.5" FontSize="{DynamicResource CategoryChipCountFontSize}" FontWeight="Bold" FontFamily="{StaticResource SFProDisplay}" Margin="{DynamicResource CategoryChipCountGap}" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
          <flow:NumberFlowText.Style>
           <Style TargetType="TextBlock">
            <Setter Property="Opacity" Value="0.52"/>
@@ -819,7 +830,7 @@
           </Style>
          </flow:NumberFlowText.Style>
         </flow:NumberFlowText>
-        <local:TrayIcon Kind="{Binding LockIconKind}" Width="10" Height="10" Margin="5,0,0,0" VerticalAlignment="Center">
+        <local:TrayIcon Kind="{Binding LockIconKind}" Width="{DynamicResource CategoryChipLockSize}" Height="{DynamicResource CategoryChipLockSize}" Margin="{DynamicResource CategoryChipCountGap}" VerticalAlignment="Center">
          <local:TrayIcon.Style>
           <Style TargetType="local:TrayIcon">
            <Setter Property="Visibility" Value="Collapsed"/>
@@ -842,18 +853,18 @@
     <Border.RenderTransform><TranslateTransform x:Name="CategoryReorderGapOffset"/></Border.RenderTransform>
    </Border>
    <Border x:Name="CategoryReorderGhost" Background="#29292D" BorderBrush="#60FFFFFF" BorderThickness="1"
-           CornerRadius="13" Padding="12,5" RenderTransformOrigin="0.5,0.5" TextElement.Foreground="{x:Static svc:UiPalette.PrimaryBrush}">
+           CornerRadius="13" Padding="{DynamicResource CategoryChipPadding}" RenderTransformOrigin="0.5,0.5" TextElement.Foreground="{x:Static svc:UiPalette.PrimaryBrush}">
     <Border.RenderTransform><ScaleTransform x:Name="CategoryReorderGhostScale"/></Border.RenderTransform>
     <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.4" Color="Black"/></Border.Effect>
     <StackPanel Orientation="Horizontal">
-     <local:TrayIcon Kind="{Binding IconKind}" Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{x:Static svc:UiPalette.PrimaryBrush}"/>
-     <TextBlock Text="{Binding Label}" FontSize="12" VerticalAlignment="Center"/>
-     <flow:NumberFlowText Text="{Binding CountLabel}" FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center" Opacity="0.75">
+     <local:TrayIcon Kind="{Binding IconKind}" Width="{DynamicResource CategoryChipIconSize}" Height="{DynamicResource CategoryChipIconSize}" Margin="{DynamicResource CategoryChipIconGap}" VerticalAlignment="Center" Foreground="{x:Static svc:UiPalette.PrimaryBrush}"/>
+     <TextBlock Text="{Binding Label}" FontSize="{DynamicResource CategoryChipFontSize}" VerticalAlignment="Center"/>
+     <flow:NumberFlowText Text="{Binding CountLabel}" FontSize="{DynamicResource CategoryChipCountFontSize}" Margin="{DynamicResource CategoryChipCountGap}" VerticalAlignment="Center" Opacity="0.75">
       <flow:NumberFlowText.Style><Style TargetType="TextBlock"><Style.Triggers>
        <DataTrigger Binding="{Binding IsPersonal}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
       </Style.Triggers></Style></flow:NumberFlowText.Style>
      </flow:NumberFlowText>
-     <local:TrayIcon Kind="{Binding LockIconKind}" Width="10" Height="10" Margin="5,0,0,0" VerticalAlignment="Center" Foreground="{x:Static svc:UiPalette.PrimaryBrush}">
+     <local:TrayIcon Kind="{Binding LockIconKind}" Width="{DynamicResource CategoryChipLockSize}" Height="{DynamicResource CategoryChipLockSize}" Margin="{DynamicResource CategoryChipCountGap}" VerticalAlignment="Center" Foreground="{x:Static svc:UiPalette.PrimaryBrush}">
       <local:TrayIcon.Style><Style TargetType="local:TrayIcon">
        <Setter Property="Visibility" Value="Collapsed"/>
        <Style.Triggers><DataTrigger Binding="{Binding IsPersonal}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>

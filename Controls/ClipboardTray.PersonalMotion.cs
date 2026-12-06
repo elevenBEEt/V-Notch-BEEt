@@ -70,6 +70,7 @@ public sealed partial class ClipboardTray
     {
         if (_categoryReordering) { CategorySelection.Opacity = 0; return; }
         if (_disposed || !IsVisible || !CategoryPanel.IsArrangeValid) return;
+        FitCategoryChips();
         var selected = FindSelectedCategoryItem();
         if (selected == null || CategoryPanel.ItemContainerGenerator.ContainerFromItem(selected) is not ContentPresenter presenter ||
             VisualTreeHelper.GetChildrenCount(presenter) == 0 || VisualTreeHelper.GetChild(presenter, 0) is not Button button ||
