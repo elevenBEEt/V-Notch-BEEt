@@ -224,7 +224,7 @@ public sealed class SetupOperationsIntegrationTests
             SetupOperations.RegisterUninstall(executable, fixture.Root,
                 path => Registry.CurrentUser.CreateSubKey(registryRoot + (path.Contains(@"\Uninstall\", StringComparison.Ordinal) ? @"\uninstall" : @"\app")));
             using var key = Registry.CurrentUser.OpenSubKey(registryRoot + @"\uninstall");
-            Assert.Equal("B-Window", key!.GetValue("DisplayName"));
+            Assert.Equal("V-Notch", key!.GetValue("DisplayName"));
             Assert.Equal("w0otdev", key.GetValue("Publisher"));
             Assert.Equal(fixture.Root, key.GetValue("InstallLocation"));
             Assert.Equal(executable, key.GetValue("DisplayIcon"));
@@ -259,7 +259,7 @@ public sealed class SetupOperationsIntegrationTests
             dynamic shortcut = shortcutObject;
             Assert.Equal(target, (string)shortcut.TargetPath);
             Assert.Equal(fixture.Root, (string)shortcut.WorkingDirectory);
-            Assert.Equal("B-Window", (string)shortcut.Description);
+            Assert.Equal("V-Notch", (string)shortcut.Description);
         }
         finally
         {

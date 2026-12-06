@@ -3,7 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:flow="clr-namespace:VNotch.Controls"
-        Title="B-Window Inspector"
+        Title="V-Notch Inspector"
         Width="Auto"
         Height="Auto"
         SizeToContent="WidthAndHeight"
@@ -294,7 +294,7 @@
 
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Path Data="M 0 0 L 4 5 L 8 0 Z" Fill="#E0E0E6" VerticalAlignment="Center" Margin="0,1,6,0"/>
-                        <TextBlock x:Name="InspectorTitleText" Text="B-Window Performance Inspector" Foreground="#E0E0E6" FontSize="12" FontWeight="Bold"/>
+                        <TextBlock x:Name="InspectorTitleText" Text="V-Notch Performance Inspector" Foreground="#E0E0E6" FontSize="12" FontWeight="Bold"/>
                     </StackPanel>
 
                     <!-- Close 'X' Button -->
@@ -379,19 +379,19 @@
                 </Grid>
 
                 <!-- ========================================== -->
-                <!-- 2. SECTION: B-WINDOW USAGE (PROCESS PROFILE) -->
+                <!-- 2. SECTION: V-NOTCH USAGE (PROCESS PROFILE) -->
                 <!-- ========================================== -->
                 <Border Background="#1C2B3A" CornerRadius="3" Height="20" Padding="6,0" Margin="0,5,0,2"
                         Cursor="Hand" MouseLeftButtonDown="ToggleProcessUsage_Click">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Path x:Name="ProcessUsageArrow" Data="M 0 0 L 4 5 L 8 0 Z" Fill="#64D2FF" VerticalAlignment="Center" Margin="0,1,6,0"/>
-                        <TextBlock x:Name="ProcessUsageHeader" Text="B-WINDOW USAGE (PROCESS)" Foreground="#64D2FF" FontSize="10.5" FontWeight="Bold"/>
+                        <TextBlock x:Name="ProcessUsageHeader" Text="V-NOTCH USAGE (PROCESS)" Foreground="#64D2FF" FontSize="10.5" FontWeight="Bold"/>
                     </StackPanel>
                 </Border>
 
-                <!-- Collapsible Container for B-Window Usage -->
+                <!-- Collapsible Container for V-Notch Usage -->
                 <StackPanel x:Name="ProcessUsageContent">
-                    <!-- B-Window CPU -->
+                    <!-- V-Notch CPU -->
                     <Grid Margin="0,2,0,2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="160"/>
@@ -412,7 +412,7 @@
                                    VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
                     </Grid>
 
-                    <!-- B-Window Working Set RAM -->
+                    <!-- V-Notch Working Set RAM -->
                     <Grid Margin="0,2,0,2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="160"/>
@@ -449,7 +449,7 @@
                                    VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
                     </Grid>
 
-                    <!-- B-Window GPU & Render Latency -->
+                    <!-- V-Notch GPU & Render Latency -->
                     <Grid Margin="0,2,0,2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="160"/>

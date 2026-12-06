@@ -8,7 +8,7 @@
 | **Version** | V-Notch BEEt, based on **V-Notch 2.5.0** |
 | **Upstream base** | V-Notch `master` at commit `e5bbb5f` (merge of PR #76) |
 | **Releases** | None. Build it from source (see below). |
-| **Name in the app** | Windows, tray menu and installer show **B-Window** |
+| **Name in the app** | Unchanged: windows, tray menu and installer show **V-Notch** |
 
 ## What this fork changes
 

@@ -33,9 +33,6 @@ internal sealed record SetupInstallCallbacks(
 internal static class SetupOperations
 {
     private const string AppName = "V-Notch";
-    // User-visible product name. AppName stays "V-Notch" because it also keys the
-    // Run registry value and Software\V-Notch, which existing installs rely on.
-    private const string AppDisplayName = "B-Window";
     private const string AppExeName = "V-Notch.exe";
     private const string UninstallerExeName = "uninstall.exe";
     private const string Publisher = "w0otdev";
@@ -397,7 +394,7 @@ internal static class SetupOperations
             throw new InvalidOperationException(Loc.Get("setup.install.uninstallRegistryUnavailable"));
         }
 
-        uninstallKey.SetValue("DisplayName", AppDisplayName);
+        uninstallKey.SetValue("DisplayName", AppName);
         uninstallKey.SetValue("DisplayVersion", AppIntegrityService.GetAppVersion());
         uninstallKey.SetValue("Publisher", Publisher);
         uninstallKey.SetValue("URLInfoAbout", AppUrl);
@@ -465,7 +462,7 @@ internal static class SetupOperations
                 shortcut.TargetPath = targetPath;
                 shortcut.WorkingDirectory = workingDirectory;
                 shortcut.IconLocation = targetPath;
-                shortcut.Description = AppDisplayName;
+                shortcut.Description = AppName;
                 shortcut.Save();
             }
             finally

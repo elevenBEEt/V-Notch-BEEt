@@ -6,9 +6,7 @@ use std::ptr::null;
 
 use vnotch_core::VnCoreError;
 use vnotch_core::security::paths::{SafeDeleteMode, safe_delete_path};
-use vnotch_core::setup::{APP_EXE_NAME, SHORTCUT_NAMES};
-#[cfg(feature = "ffi-exports")]
-use vnotch_core::setup::{APP_DISPLAY_NAME, APP_NAME};
+use vnotch_core::setup::{APP_EXE_NAME, APP_NAME};
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_INVALID_PARAMETER, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LPARAM,
     WAIT_FAILED, WAIT_OBJECT_0, WPARAM,
@@ -166,23 +164,14 @@ pub fn wait_for_process_exit(pid: u32, timeout_ms: u32) -> Result<bool, VnCoreEr
     Ok(rc == WAIT_OBJECT_0)
 }
 
-/// Removes Desktop `<name>.lnk` and Start Menu `Programs\<name>` shortcut directories safely,
-/// for both the current display name and the legacy `V-Notch` name.
+/// Removes Desktop `V-Notch.lnk` and Start Menu `Programs\V-Notch` shortcut directory safely.
 ///
 /// # Errors
 /// Returns [`VnCoreError`] if safe file/directory deletion fails.
 pub fn remove_shortcuts() -> Result<(), VnCoreError> {
-    for name in SHORTCUT_NAMES {
-        remove_shortcuts_named(name)?;
-    }
-    Ok(())
-}
-
-/// Removes Desktop `<name>.lnk` and Start Menu `Programs\<name>` shortcut directory safely.
-fn remove_shortcuts_named(name: &str) -> Result<(), VnCoreError> {
     let folders = query_known_setup_folders();
     if !folders.desktop.is_empty() {
-        let desktop_lnk = Path::new(&folders.desktop).join(format!("{name}.lnk"));
+        let desktop_lnk = Path::new(&folders.desktop).join(format!("{APP_NAME}.lnk"));
         if desktop_lnk.is_file() {
             safe_delete_path(
                 &desktop_lnk,
@@ -193,7 +182,7 @@ fn remove_shortcuts_named(name: &str) -> Result<(), VnCoreError> {
         }
     }
     if !folders.programs.is_empty() {
-        let start_menu = Path::new(&folders.programs).join(name);
+        let start_menu = Path::new(&folders.programs).join(APP_NAME);
         safe_delete_path(
             &start_menu,
             SafeDeleteMode::ShortcutDirectory,
@@ -293,19 +282,16 @@ fn spawn_detached_process(
 /// Returns [`VnCoreError::Failure`] if COM initialization or shortcut persistence fails.
 #[cfg(feature = "ffi-exports")]
 pub fn create_shortcuts(installed_exe: &Path, install_dir: &Path) -> Result<(), VnCoreError> {
-    // Upgrading from a pre-rename build: drop the old `V-Notch` shortcuts so the
-    // user doesn't end up with both. Best-effort; a failure here must not block install.
-    let _ = remove_shortcuts_named(APP_NAME);
     let folders = query_known_setup_folders();
     if !folders.desktop.is_empty() {
-        let desktop_lnk = Path::new(&folders.desktop).join(format!("{APP_DISPLAY_NAME}.lnk"));
+        let desktop_lnk = Path::new(&folders.desktop).join(format!("{APP_NAME}.lnk"));
         create_single_shortcut(&desktop_lnk, installed_exe, install_dir)?;
     }
     if !folders.programs.is_empty() {
-        let start_dir = Path::new(&folders.programs).join(APP_DISPLAY_NAME);
+        let start_dir = Path::new(&folders.programs).join(APP_NAME);
         std::fs::create_dir_all(&start_dir).map_err(|e| VnCoreError::Failure(e.to_string()))?;
         create_single_shortcut(
-            &start_dir.join(format!("{APP_DISPLAY_NAME}.lnk")),
+            &start_dir.join(format!("{APP_NAME}.lnk")),
             installed_exe,
             install_dir,
         )?;
@@ -346,7 +332,7 @@ fn save_shell_link(
         .map_err(|e| VnCoreError::Failure(format!("ShellLink CoCreateInstance failed: {e}")))?;
     let target_h = HSTRING::from(target_path.as_os_str());
     let dir_h = HSTRING::from(working_dir.as_os_str());
-    let desc_h = HSTRING::from(APP_DISPLAY_NAME);
+    let desc_h = HSTRING::from(APP_NAME);
     let shortcut_h = HSTRING::from(shortcut_path.as_os_str());
     // SAFETY: `link` is a valid `IShellLinkW` COM pointer and HSTRINGs remain live across calls.
     unsafe {

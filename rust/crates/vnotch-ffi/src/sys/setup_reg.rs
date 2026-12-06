@@ -6,7 +6,7 @@ use std::ptr::{null, null_mut};
 use vnotch_core::VnCoreError;
 use vnotch_core::setup::paths::select_install_directory;
 use vnotch_core::setup::{
-    APP_DISPLAY_NAME, APP_NAME, APP_REGISTRY_PATH, APP_URL, LEGACY_INNO_UNINSTALL_KEY, PUBLISHER,
+    APP_NAME, APP_REGISTRY_PATH, APP_URL, LEGACY_INNO_UNINSTALL_KEY, PUBLISHER,
     STARTUP_REGISTRY_PATH, UNINSTALL_REGISTRY_PATH, UNINSTALLER_EXE_NAME,
 };
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
@@ -217,7 +217,7 @@ pub fn register_uninstall(
     let exe_str = installed_exe.to_string_lossy();
     let dir_str = install_dir.to_string_lossy();
     let key = create_subkey(HKEY_CURRENT_USER, UNINSTALL_REGISTRY_PATH, KEY_SET_VALUE)?;
-    set_string_value(key.0, "DisplayName", APP_DISPLAY_NAME)?;
+    set_string_value(key.0, "DisplayName", APP_NAME)?;
     set_string_value(key.0, "DisplayVersion", app_version)?;
     set_string_value(key.0, "Publisher", PUBLISHER)?;
     set_string_value(key.0, "URLInfoAbout", APP_URL)?;

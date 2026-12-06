@@ -274,7 +274,7 @@ internal static unsafe partial class M14Native
         {
             throw new ArgumentException(
                 requireEmptyOrExe
-                    ? "Choose an empty folder or an existing B-Window installation."
+                    ? "Choose an empty folder or an existing V-Notch installation."
                     : "Invalid installation directory for cleanup.",
                 nameof(dir));
         }

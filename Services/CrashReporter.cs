@@ -178,7 +178,7 @@ public static class CrashReporter
     private static void AppendHeader(StringBuilder sb, DateTime nowUtc, DateTime nowLocal)
     {
         sb.AppendLine(new string('=', 80));
-        sb.AppendLine($"B-WINDOW CRASH REPORT - {nowUtc:yyyy-MM-dd HH:mm:ss.fff} UTC ({nowLocal:yyyy-MM-dd HH:mm:ss.fff zzz})");
+        sb.AppendLine($"V-NOTCH CRASH REPORT - {nowUtc:yyyy-MM-dd HH:mm:ss.fff} UTC ({nowLocal:yyyy-MM-dd HH:mm:ss.fff zzz})");
         sb.AppendLine(new string('=', 80));
 
         Assembly assembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
@@ -186,7 +186,7 @@ public static class CrashReporter
             ?? assembly.GetName().Version?.ToString()
             ?? "Unknown";
 
-        sb.AppendLine($"Application   : B-Window v{versionAttr}");
+        sb.AppendLine($"Application   : V-Notch v{versionAttr}");
         sb.AppendLine($"Process       : PID {Environment.ProcessId} ({Path.GetFileName(Environment.ProcessPath ?? "V-Notch.exe")})");
         sb.AppendLine($"Uptime        : {FormatDuration(nowUtc - _processStartTime)}");
         sb.AppendLine($"OS            : {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})");

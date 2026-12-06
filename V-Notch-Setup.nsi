@@ -4,8 +4,6 @@
 ; Framework-dependent: checks/installs .NET 10 Desktop Runtime
 
 !define APP_NAME "V-Notch"
-; User-visible name. APP_NAME stays V-Notch because InstallDir is built from it.
-!define APP_DISPLAY_NAME "B-Window"
 !define APP_PUBLISHER "w0otdev"
 !define APP_EXE "V-Notch.exe"
 !define APP_BUILD_DIR "release"
@@ -34,16 +32,16 @@ Var WizardRunning
 ; ── Version Info (critical for AV trust) ───────────────────
 VIProductVersion "${APP_VERSION_FULL}"
 VIFileVersion "${APP_VERSION_FULL}"
-VIAddVersionKey "ProductName"      "${APP_DISPLAY_NAME}"
+VIAddVersionKey "ProductName"      "${APP_NAME}"
 VIAddVersionKey "CompanyName"      "${APP_PUBLISHER}"
 VIAddVersionKey "LegalCopyright"   "Copyright © 2026 ${APP_PUBLISHER}"
-VIAddVersionKey "FileDescription"  "${APP_DISPLAY_NAME} Installer"
+VIAddVersionKey "FileDescription"  "${APP_NAME} Installer"
 VIAddVersionKey "FileVersion"      "${APP_VERSION_FULL}"
 VIAddVersionKey "ProductVersion"   "${APP_VERSION}"
 VIAddVersionKey "OriginalFilename" "V-Notch-Setup.exe"
 VIAddVersionKey "InternalName"     "V-Notch-Setup"
 
-Name "${APP_DISPLAY_NAME} ${APP_VERSION}"
+Name "${APP_NAME} ${APP_VERSION}"
 OutFile "installers\V-Notch-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\${APP_NAME}"
 RequestExecutionLevel user
@@ -81,13 +79,13 @@ Section "Install"
     SetCompress off
     File /oname=extract-payload.exe "${PACKED_PAYLOAD}"
     SetCompress auto
-    DetailPrint "Extracting ${APP_DISPLAY_NAME}..."
+    DetailPrint "Extracting V-Notch..."
     nsExec::Exec '"$PLUGINSDIR\extract-payload.exe" -y "-o$PLUGINSDIR\payload"'
     Pop $0
     Delete "$PLUGINSDIR\extract-payload.exe"
     ${If} $0 != "0"
         SetErrorLevel 1
-        MessageBox MB_OK|MB_ICONSTOP "Could not extract the ${APP_DISPLAY_NAME} installation files."
+        MessageBox MB_OK|MB_ICONSTOP "Could not extract the V-Notch installation files."
         Abort
     ${EndIf}
     SetOutPath "$PLUGINSDIR\payload"
@@ -136,11 +134,11 @@ Function CheckAndInstallDotNet
     StrCmp $R2 1 dotnet_found
 
     MessageBox MB_YESNO|MB_ICONQUESTION \
-        "${APP_DISPLAY_NAME} requires .NET 10 Desktop Runtime.$\n$\nWould you like to download and install it now?" \
+        "${APP_NAME} requires .NET 10 Desktop Runtime.$\n$\nWould you like to download and install it now?" \
         IDYES do_install
 
     MessageBox MB_OK|MB_ICONEXCLAMATION \
-        "${APP_DISPLAY_NAME} cannot run without .NET 10 Desktop Runtime.$\nPlease install it manually from:$\nhttps://dotnet.microsoft.com/download/dotnet/10.0"
+        "${APP_NAME} cannot run without .NET 10 Desktop Runtime.$\nPlease install it manually from:$\nhttps://dotnet.microsoft.com/download/dotnet/10.0"
     Abort
 
     do_install:
