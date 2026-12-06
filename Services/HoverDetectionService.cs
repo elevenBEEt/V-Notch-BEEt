@@ -22,6 +22,8 @@ public sealed unsafe class HoverDetectionService : IDisposable
     private readonly MouseEventHandler _mousePositionHandler;
     private readonly int _hoverZoneMargin;
     private Rect _notchBounds;
+    // Full-size notch, for the top-edge reveal strip (stays wide while the mini notch is shown).
+    private Rect _revealBounds;
     private Rect _hoverZone;
     private bool _isHovering;
     private bool _isResponsive;
@@ -68,9 +70,10 @@ public sealed unsafe class HoverDetectionService : IDisposable
         }
     }
 
-    public void UpdateNotchBounds(double left, double top, double width, double height)
+    public void UpdateNotchBounds(double left, double top, double width, double height, Rect? revealBounds = null)
     {
         _notchBounds = new Rect(left, top, width, height);
+        _revealBounds = revealBounds ?? _notchBounds;
         _hoverZone = new Rect(
             left - _hoverZoneMargin,
             top,
@@ -137,17 +140,17 @@ public sealed unsafe class HoverDetectionService : IDisposable
 
     public bool IsPointInTopEdgeRevealZone(Point point)
     {
-        if (_notchBounds.IsEmpty || _notchBounds.Width <= 0)
+        if (_revealBounds.IsEmpty || _revealBounds.Width <= 0)
         {
             return false;
         }
 
         var req = new PlatformShellNative.VnTopEdgeZoneRequest
         {
-            NotchLeft = _notchBounds.Left,
-            NotchTop = _notchBounds.Top,
-            NotchWidth = _notchBounds.Width,
-            NotchHeight = _notchBounds.Height,
+            NotchLeft = _revealBounds.Left,
+            NotchTop = _revealBounds.Top,
+            NotchWidth = _revealBounds.Width,
+            NotchHeight = _revealBounds.Height,
             Px = point.X,
             Py = point.Y,
             HoverZoneMargin = _hoverZoneMargin

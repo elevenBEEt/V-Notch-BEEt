@@ -26,6 +26,25 @@ public partial class MainWindow
     private bool ShouldStayOnDesktopLayer =>
         _settings.StayBehindWindows && !_isDesktopEdgePromoted;
 
+    /// <summary>
+    /// The notch sits behind a window that covers it (for example a maximised browser).
+    /// Hovering there must not open it: the user reveals it with the top screen edge first.
+    /// </summary>
+    private bool IsHiddenBehindCoveringWindow =>
+        ShouldStayOnDesktopLayer && IsForegroundWindowCoveringNotch();
+
+    /// <summary>
+    /// After the top-edge reveal brings the notch forward, open it if the pointer is already
+    /// on it: hover only reports entering, and the pointer may have entered while hidden.
+    /// </summary>
+    private void OnDesktopLayerPromoted()
+    {
+        if (_notchManager.HoverService.IsHovering)
+        {
+            QueueHoverExpand();
+        }
+    }
+
     private void HoverService_MousePositionChangedForDesktopReveal(object? sender, Point point)
     {
         if (IsScreenCaptureActive) return;
@@ -284,6 +303,7 @@ public partial class MainWindow
             _isDesktopEdgePromoted = true;
             ConfigureOverlayWindow();
             SetDesktopRevealOpacityImmediate(1);
+            OnDesktopLayerPromoted();
             return;
         }
 
@@ -296,6 +316,7 @@ public partial class MainWindow
             _desktopPromotionPending = false;
             _isDesktopEdgePromoted = true;
             ConfigureOverlayWindow();
+            OnDesktopLayerPromoted();
             CompleteDesktopLayerChangeAsync(_desktopRevealAnimationVersion, revealing: true)
                 .SafeFireAndForget("DESKTOP-REVEAL");
         });

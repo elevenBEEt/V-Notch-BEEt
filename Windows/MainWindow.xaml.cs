@@ -1957,6 +1957,9 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(new Action(() =>
         {
+            // Behind a covering window the notch is out of sight: hovering there (for example
+            // a browser tab strip) must not open it. The top-edge reveal brings it forward first.
+            if (IsHiddenBehindCoveringWindow) return;
             ExitMiniNotch();
             QueueHoverExpand();
         }));

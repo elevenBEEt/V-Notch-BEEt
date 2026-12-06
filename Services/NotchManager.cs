@@ -81,7 +81,7 @@ public sealed unsafe class NotchManager : IDisposable
         double width = geom.NotchWidth * _hoverScale;
         double height = geom.NotchHeight * _hoverScale;
         double left = geom.NotchLeft + (geom.NotchWidth - width) / 2;
-        _hoverService?.UpdateNotchBounds(left, geom.NotchTop, width, height);
+        _hoverService?.UpdateNotchBounds(left, geom.NotchTop, width, height, NotchBounds);
         ApplySafeArea(in geom);
     }
 
