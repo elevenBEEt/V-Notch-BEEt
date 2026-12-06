@@ -382,7 +382,10 @@ public partial class MainWindow
         }
 
         string key = $"ytm:{info.CurrentTrack}|{info.CurrentArtist}";
-        if (!force && key == _ytMusicLyricsKey)
+        // A hit whose lyrics were since replaced (for example by the open notch's Spotify
+        // fetch) is fetched again; the Rust lyrics cache answers that immediately.
+        bool replacedSinceHit = _ytMusicLyricsHit && key != _lyricsTrackKey;
+        if (!force && key == _ytMusicLyricsKey && !replacedSinceHit)
         {
             bool cached = _ytMusicLyricsHit && key == _lyricsTrackKey;
             if (cached && !_ytMusicLyricsShown && CanFetchSyncedText && _currentLyrics is { Count: > 0 })
@@ -425,9 +428,10 @@ public partial class MainWindow
             }
             else
             {
-                _currentLyrics = result.Lines;
+                _currentLyrics = LyricWordTimingEstimator.Apply(result.Lines);
                 _currentLyricIndex = -1;
                 _lyricsProvider = result.Provider?.Trim() ?? "";
+                RuntimeLog.Log("COMPACT-LYRICS", $"Loaded {result.Lines.Count} lines from {_lyricsProvider} for '{info.CurrentTrack}' (closed notch)");
             }
             EnsureCompactLyricTimer();
         }
@@ -443,15 +447,39 @@ public partial class MainWindow
         return presented != null;
     }
 
-    private string? GetCompactLyricLine()
+    /// <summary>Song lyrics (never video subtitles) can be fetched for the closed notch.</summary>
+    private bool ShouldFetchCompactLyrics =>
+        _settings.ShowCompactLyrics && !_cleanedUp && !_isExpanded && _isMusicCompactMode;
+
+    /// <summary>
+    /// Fetches synced song lyrics while the notch is closed, for Spotify and other music apps.
+    /// YouTube Music already gets this through <see cref="FetchSubtitlesForTrack"/>; video
+    /// sources are skipped because only song lyrics are shown in the closed notch.
+    /// </summary>
+    private void FetchCompactLyricsIfNeeded(MediaInfo? info)
     {
+        if (info == null || !info.IsPlaying || !ShouldFetchCompactLyrics || _settings.EnableLocalOnlyMode) return;
+        if (info.IsVideoSource) return;
+        if (info.Platform == MediaPlatform.Spotify && !_settings.EnableSpotifyLyrics) return;
+        TryFetchYouTubeMusicLyricsAsync(info, force: false).SafeFireAndForget("COMPACT-LYRICS");
+    }
+
+    /// <summary>Current lyric line of the playing song, or null during gaps or without song lyrics.</summary>
+    private LyricLine? GetCompactLyric()
+    {
+        if (!_settings.ShowCompactLyrics || _currentMediaInfo == null) return null;
         if (!_ytMusicLyricsHit || _ytMusicLyricsKey != _lyricsTrackKey || _currentLyrics is not { Count: > 0 })
+            return null;
+        // The stored lyrics must belong to the track that is playing now.
+        if (_ytMusicLyricsKey != $"ytm:{_currentMediaInfo.CurrentTrack}|{_currentMediaInfo.CurrentArtist}")
             return null;
         int idx = FindCurrentLyricIndex();
         if (idx < 0) return null;
-        string text = _currentLyrics[idx].Text?.Trim() ?? "";
-        return text.Length == 0 ? null : text;
+        LyricLine line = _currentLyrics[idx];
+        return string.IsNullOrWhiteSpace(line.Text) ? null : line;
     }
+
+    private string? GetCompactLyricLine() => GetCompactLyric()?.Text.Trim();
 
     private void EnsureCompactLyricTimer()
     {
@@ -512,7 +540,8 @@ public partial class MainWindow
             return;
         }
 
-        _currentLyrics = lines;
+        // Estimated word timings give every song the word-by-word fill.
+        _currentLyrics = LyricWordTimingEstimator.Apply(lines);
         _currentLyricIndex = -1;
         _lyricsProvider = provider?.Trim() ?? "";
 
@@ -1155,8 +1184,9 @@ public partial class MainWindow
         incoming.Text = newText;
         var line = _currentLyrics != null && _currentLyricIndex >= 0 && _currentLyricIndex < _currentLyrics.Count
             ? _currentLyrics[_currentLyricIndex] : new LyricLine(TimeSpan.Zero, newText);
-        bool hasWordTiming = line.Words is { Length: > 0 } && line.Text == newText;
-        if (hasWordTiming) startY = 6;
+        // The sung line leaves fully lit, then the next one rises in (see durations below).
+        _lyricWords.FinishLine();
+        startY = (transitionFromSearch || transitionFromPlaceholder) ? 10 : 16;
         _lyricWords.SetLine(incoming, line.Text == newText ? line : new LyricLine(TimeSpan.Zero, newText));
         var playback = GetLyricsPlayback();
         _lyricWords.Update(playback.Position, playback.Playing);
@@ -1179,9 +1209,9 @@ public partial class MainWindow
         AnimatedLyricsLayer.OpacityMask = _lyricsLayerFadeMask;
 
         int fps = VNotch.Services.AnimationConfig.TargetFps;
-        var outDur = new Duration(TimeSpan.FromMilliseconds(hasWordTiming ? 180 : 300));
-        var inDur = new Duration(TimeSpan.FromMilliseconds(hasWordTiming ? 220 : 450));
-        double delayMs = 80;
+        var outDur = new Duration(TimeSpan.FromMilliseconds(260));
+        var inDur = new Duration(TimeSpan.FromMilliseconds(380));
+        double delayMs = 40;
         if (transitionFromSearch)
         {
             delayMs = 75;
@@ -1190,14 +1220,13 @@ public partial class MainWindow
         {
             delayMs = 110;
         }
-        if (hasWordTiming) delayMs = 0;
 
         var inDelay = TimeSpan.FromMilliseconds(delayMs);
         var easeOut = _easeExpOut5;
         var easeIn = _easeCubicIn;
 
         var fadeOut = new DoubleAnimation(outgoingOpacity, 0, outDur) { EasingFunction = easeIn };
-        var slideOut = new DoubleAnimation(outgoingY, hasWordTiming ? -6 : -14, outDur) { EasingFunction = easeIn };
+        var slideOut = new DoubleAnimation(outgoingY, -16, outDur) { EasingFunction = easeIn };
         Timeline.SetDesiredFrameRate(fadeOut, fps);
         Timeline.SetDesiredFrameRate(slideOut, fps);
 

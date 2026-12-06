@@ -68,6 +68,19 @@ public partial class MainWindow
             return;
         }
 
+        // While live lyrics show, the info row and grown notch already belong to them.
+        if (_isCompactLyricsShown) return;
+
+        AnimateCompactInfoRow(isHovered);
+    }
+
+    /// <summary>
+    /// Grows the closed notch and reveals the info row under the cover art (hover title or
+    /// live lyrics), or shrinks it back. <paramref name="targetWidth"/> overrides the grown width.
+    /// </summary>
+    private void AnimateCompactInfoRow(bool isHovered, double? targetWidth = null)
+    {
+
         ResetAnimationThumbnailOverlay();
 
         if (!_isThumbnailSwitchActive)
@@ -83,7 +96,7 @@ public partial class MainWindow
         if (isHovered)
         {
             thumbScale = islandMode ? 1.28 : 1.5;
-            notchWidth = _collapsedWidth + (islandMode ? 24 : 32);
+            notchWidth = targetWidth ?? _collapsedWidth + (islandMode ? 24 : 32);
             notchHeight = _collapsedHeight + (islandMode ? 22 : 36);
         }
         else
@@ -98,8 +111,12 @@ public partial class MainWindow
         var easing = isHovered ? (IEasingFunction)_easeThumbSpring : _easeExpOut6;
         int animFps = VNotch.Services.AnimationConfig.TargetFps;
 
-        var widthAnim = MakeAnim(notchWidth, duration, isHovered ? _easeExpOut6 : _easeQuadOut, animFps);
-        var heightAnim = MakeAnim(notchHeight, duration, isHovered ? _easeExpOut6 : _easeQuadOut, animFps);
+        // Live lyrics use the notch overshoot ease (grow a little past, settle) like open/close.
+        IEasingFunction sizeEase = targetWidth != null || _isCompactLyricsShown
+            ? _easeNotchOvershoot
+            : isHovered ? _easeExpOut6 : _easeQuadOut;
+        var widthAnim = MakeAnim(notchWidth, duration, sizeEase, animFps);
+        var heightAnim = MakeAnim(notchHeight, duration, sizeEase, animFps);
         VNotch.Services.RuntimeLog.Log("NOTCH-WIDTH",
             $"AnimateNotchHover -> {notchWidth} (hover={isHovered}, _isExpanded={_isExpanded}, _isAnimating={_isAnimating})");
         NotchBorder.BeginAnimation(WidthProperty, widthAnim);
@@ -138,7 +155,7 @@ public partial class MainWindow
         {
             fadeAnim.Completed += (s, e) =>
             {
-                if (_isCompactThumbnailHovered || CompactHoverInfo.Opacity >= 0.1) return;
+                if (_isCompactThumbnailHovered || _isCompactLyricsShown || CompactHoverInfo.Opacity >= 0.1) return;
 
                 CompactHoverInfo.Visibility = Visibility.Collapsed;
                 CompactHoverInfo.OpacityMask = null;
@@ -171,7 +188,9 @@ public partial class MainWindow
     {
         if (_currentMediaInfo == null) return;
 
-        CompactTitleMarquee.Text = GetCompactLyricLine() ?? _currentMediaInfo.CurrentTrack;
+        // Live lyrics have their own layers (MainWindow.CompactLyrics.cs); this row shows the title.
+        if (_isCompactLyricsShown) return;
+        CompactTitleMarquee.Text = _currentMediaInfo.CurrentTrack;
         CompactTitleMarqueeTranslate.BeginAnimation(TranslateTransform.XProperty, null);
         CompactTitleMarquee.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 

@@ -248,6 +248,7 @@ public partial class MainWindow
         }
 
         if (!isThumbnailOnlyUpdate) PrefetchSpotifyLyrics(info);
+        if (!isThumbnailOnlyUpdate && !isYouTube) FetchCompactLyricsIfNeeded(info);
         QueueCompactMarqueeRefresh();
 
         if (!result.HasRealTrack && !info.IsAnyMediaPlaying) StartTitleShimmer();

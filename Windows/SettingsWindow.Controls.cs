@@ -1085,6 +1085,7 @@ public partial class SettingsWindow
         DigitalClock12HourCheck.IsChecked = _settings.DigitalClockUse12Hour;
         DigitalClockShowDateCheck.IsChecked = _settings.DigitalClockShowDate;
         DigitalClockStackedCheck.IsChecked = _settings.DigitalClockStacked;
+        ShowCompactLyricsCheck.IsChecked = _settings.ShowCompactLyrics;
     }
 
     private void DigitalClockSetting_Changed(object sender, RoutedEventArgs e)

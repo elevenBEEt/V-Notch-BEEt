@@ -1671,6 +1671,36 @@
                                         <TranslateTransform x:Name="CompactTitleMarqueeTranslate" X="0"/>
                                     </TextBlock.RenderTransform>
                                 </TextBlock>
+                                <!-- Live lyrics in the closed notch: two layers so lines can rise and
+                                     crossfade; words fill and lift as they are sung. -->
+                                <TextBlock x:Name="CompactLyricTextA"
+                                           Style="{StaticResource TitleText}"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Foreground="#FFFFFFFF"
+                                           TextWrapping="NoWrap"
+                                           TextOptions.TextFormattingMode="Ideal" TextOptions.TextHintingMode="Animated"
+                                           Visibility="Collapsed"
+                                           Opacity="0"
+                                           Canvas.Top="2">
+                                    <TextBlock.RenderTransform>
+                                        <TranslateTransform x:Name="CompactLyricShiftA"/>
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
+                                <TextBlock x:Name="CompactLyricTextB"
+                                           Style="{StaticResource TitleText}"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Foreground="#FFFFFFFF"
+                                           TextWrapping="NoWrap"
+                                           TextOptions.TextFormattingMode="Ideal" TextOptions.TextHintingMode="Animated"
+                                           Visibility="Collapsed"
+                                           Opacity="0"
+                                           Canvas.Top="2">
+                                    <TextBlock.RenderTransform>
+                                        <TranslateTransform x:Name="CompactLyricShiftB"/>
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
                             </Canvas>
                         </Grid>
 

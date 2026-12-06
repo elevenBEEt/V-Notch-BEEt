@@ -8,11 +8,18 @@ using VNotch.Services;
 
 namespace VNotch.Presenters;
 
+/// <summary>
+/// Word-by-word lyric animation: each word fills from dim to bright as it is sung (soft-edged
+/// gradient wipe) and lifts up slightly while it is being sung, then settles back (a sine
+/// arch, like Mochy Music's lyrics). Words are separate inline elements so they can move
+/// individually while the line keeps its normal wrapping and alignment.
+/// </summary>
 internal sealed partial class KaraokeLyricsPresenter
 {
-    private sealed class WordVisual(Run run, Color sung, Color pending)
+    private sealed class WordVisual(TextBlock element, Color sung, Color pending)
     {
-        internal Run Run { get; } = run;
+        internal TextBlock Element { get; } = element;
+        internal TranslateTransform Lift { get; } = new();
         internal GradientStop Head { get; } = new(sung, -0.28);
         internal GradientStop Tail { get; } = new(pending, 0);
         internal LinearGradientBrush Brush { get; } = new();
@@ -20,12 +27,24 @@ internal sealed partial class KaraokeLyricsPresenter
         internal void Stop()
         {
             // Preserve the rendered frame when this line becomes the outgoing layer.
-            double head = Head.Offset, tail = Tail.Offset;
+            double head = Head.Offset, tail = Tail.Offset, lift = Lift.Y;
             Head.BeginAnimation(GradientStop.OffsetProperty, null);
             Tail.BeginAnimation(GradientStop.OffsetProperty, null);
+            Lift.BeginAnimation(TranslateTransform.YProperty, null);
             Head.Offset = head;
             Tail.Offset = tail;
+            Lift.Y = lift;
         }
+    }
+
+    /// <summary>Eases along a sine arch: 0 at both ends and 1 in the middle, starting at <see cref="Phase"/>.</summary>
+    private sealed class ArchEase : EasingFunctionBase
+    {
+        internal double Phase { get; init; }
+
+        protected override double EaseInCore(double t) => Math.Sin(Math.PI * (Phase + (1 - Phase) * t));
+
+        protected override Freezable CreateInstanceCore() => new ArchEase { Phase = Phase };
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -66,10 +85,15 @@ internal sealed partial class KaraokeLyricsPresenter
     private TimeSpan _scheduledPosition;
     private long _scheduledTick;
     private bool _playing, _scheduled, _reduceMotion;
+    private double _liftPixels;
+
+    /// <summary>How far (DIPs) a word rises at the middle of being sung; scaled to the font size.</summary>
+    internal double LiftFraction { get; init; } = 0.24;
 
     internal void SetLine(TextBlock block, LyricLine line)
     {
         Clear();
+        block.Inlines.Clear();
         block.Text = line.Text;
         if (line.Words is not { Length: > 0 } words) return;
         int nextOffset = 0;
@@ -84,6 +108,7 @@ internal sealed partial class KaraokeLyricsPresenter
         _ends = new double[words.Length];
         _progress = new double[words.Length];
         _visuals = new WordVisual[words.Length];
+        _liftPixels = Math.Max(1.5, block.FontSize * LiftFraction);
         Color sung = (block.Foreground as SolidColorBrush)?.Color ?? Colors.White;
         sung.A = 255;
         Color pending = sung;
@@ -100,14 +125,22 @@ internal sealed partial class KaraokeLyricsPresenter
             _starts[i] = word.Start.Ticks;
             _ends[i] = word.End.Ticks;
             if (word.Offset > offset) block.Inlines.Add(new Run(line.Text[offset..word.Offset]) { Foreground = _pending });
-            var run = new Run(line.Text.Substring(word.Offset, word.Length)) { Foreground = _pending };
-            var visual = new WordVisual(run, sung, pending);
+
+            // Font settings are inherited from the line's TextBlock.
+            var element = new TextBlock
+            {
+                Text = line.Text.Substring(word.Offset, word.Length),
+                Foreground = _pending,
+                TextWrapping = TextWrapping.NoWrap
+            };
+            var visual = new WordVisual(element, sung, pending);
+            element.RenderTransform = visual.Lift;
             visual.Brush.StartPoint = new Point(0, 0);
             visual.Brush.EndPoint = new Point(1, 0);
             visual.Brush.GradientStops.Add(visual.Head);
             visual.Brush.GradientStops.Add(visual.Tail);
             _visuals[i] = visual;
-            block.Inlines.Add(run);
+            block.Inlines.Add(new InlineUIContainer(element) { BaselineAlignment = BaselineAlignment.TextBottom });
             offset = word.Offset + word.Length;
         }
         if (offset < line.Text.Length) block.Inlines.Add(new Run(line.Text[offset..]) { Foreground = _pending });
@@ -135,19 +168,47 @@ internal sealed partial class KaraokeLyricsPresenter
             var visual = _visuals[i];
             var word = _words[i];
             visual.Stop();
-            if (_progress[i] == -2) { visual.Run.Foreground = _sung; continue; }
-            if (_progress[i] == -1 && (!playing || reduceMotion)) { visual.Run.Foreground = _pending; continue; }
+            if (_progress[i] == -2)
+            {
+                visual.Element.Foreground = _sung;
+                visual.Lift.Y = 0;
+                continue;
+            }
+            if (_progress[i] == -1 && (!playing || reduceMotion))
+            {
+                visual.Element.Foreground = _pending;
+                visual.Lift.Y = 0;
+                continue;
+            }
             double progress = Math.Max(0, _progress[i]);
-            visual.Run.Foreground = visual.Brush;
+            visual.Element.Foreground = visual.Brush;
             visual.Head.Offset = -0.28 + 1.28 * progress;
             visual.Tail.Offset = 1.28 * progress;
+            visual.Lift.Y = reduceMotion ? 0 : -_liftPixels * Math.Sin(Math.PI * progress);
             if (!playing || reduceMotion) continue;
+            // Resting value under the lift animation, which runs from the current height.
+            visual.Lift.Y = 0;
             TimeSpan delay = word.Start > position ? word.Start - position : TimeSpan.Zero;
             TimeSpan remaining = word.End > position ? word.End - (word.Start > position ? word.Start : position) : TimeSpan.Zero;
-            // Schedule the whole line once; short syllables must not wait for the 100 ms UI timer.
+            // Schedule the whole line once; short syllables must not wait for the UI timer.
             Animate(visual.Head, 1, remaining, delay);
             Animate(visual.Tail, 1.28, remaining, delay);
+            AnimateLift(visual.Lift, -_liftPixels, progress, remaining, delay);
         }
+    }
+
+    /// <summary>Lights the whole line as sung (used when it leaves, so it never exits half-filled).</summary>
+    internal void FinishLine()
+    {
+        if (_visuals == null) return;
+        foreach (var visual in _visuals)
+        {
+            visual.Stop();
+            visual.Element.Foreground = _sung;
+            visual.Lift.BeginAnimation(TranslateTransform.YProperty, null);
+            visual.Lift.Y = 0;
+        }
+        _scheduled = false;
     }
 
     private static void Animate(GradientStop stop, double end, TimeSpan remaining, TimeSpan delay)
@@ -155,6 +216,22 @@ internal sealed partial class KaraokeLyricsPresenter
         var animation = new DoubleAnimation(stop.Offset, end, remaining) { BeginTime = delay };
         Timeline.SetDesiredFrameRate(animation, AnimationConfig.TargetFps);
         stop.BeginAnimation(GradientStop.OffsetProperty, animation);
+    }
+
+    private static void AnimateLift(TranslateTransform lift, double peak, double progress, TimeSpan remaining, TimeSpan delay)
+    {
+        if (remaining <= TimeSpan.Zero) return;
+        // Rise and settle along a sine arch over the rest of the word, continuing from where it is.
+        var ease = new ArchEase { Phase = Math.Clamp(progress, 0, 1) };
+        ease.Freeze();
+        var animation = new DoubleAnimation(0, peak, remaining)
+        {
+            BeginTime = delay,
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop
+        };
+        Timeline.SetDesiredFrameRate(animation, AnimationConfig.TargetFps);
+        lift.BeginAnimation(TranslateTransform.YProperty, animation);
     }
 
     internal void Clear()

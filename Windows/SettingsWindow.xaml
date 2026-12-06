@@ -1714,6 +1714,18 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <Border Style="{StaticResource SettingRowBorder}">
+                                            <StackPanel>
+                                                <CheckBox x:Name="ShowCompactLyricsCheck" Content="Live lyrics in the closed notch"
+                                                          Checked="DigitalClockSetting_Changed" Unchecked="DigitalClockSetting_Changed"/>
+                                                <TextBlock x:Name="ShowCompactLyricsHint"
+                                                           Text="While a song with synced lyrics plays, the closed notch shows the current line. Words light up and lift as they are sung."
+                                                           Style="{StaticResource SettingHintText}"
+                                                           Margin="0,4,0,0"
+                                                           TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
 
 
 

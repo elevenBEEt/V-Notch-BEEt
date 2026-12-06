@@ -222,6 +222,9 @@ public partial class NotchSettings : IJsonOnDeserialized
     public bool DigitalClockShowDate { get; set; } = false;
     public bool DigitalClockStacked { get; set; } = false;
 
+    // Live lyric line inside the closed notch while a song with synced lyrics plays.
+    public bool ShowCompactLyrics { get; set; } = true;
+
     public string ProcessPriority { get; set; } = "Normal";
     public int GpuPreference { get; set; } = 0;
 
