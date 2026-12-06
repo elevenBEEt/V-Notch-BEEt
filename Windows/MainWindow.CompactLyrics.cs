@@ -18,8 +18,11 @@ namespace VNotch;
 /// </summary>
 public partial class MainWindow
 {
-    private const double CompactLyricsMaxWidth = 360;
-    private const double CompactLyricsTextPadding = 14;
+    /// <summary>The pill keeps this width for every line; longer lines scroll instead of resizing it.</summary>
+    private const double CompactLyricsPillWidth = 300;
+    /// <summary>Where the sung point is held inside an overflowing line (fraction of the visible width).</summary>
+    private const double CompactLyricsFollowAnchor = 0.4;
+    private const double CompactLyricsEdgeFade = 10;
     private const double CompactLyricRise = 9;
     private static readonly TimeSpan CompactLyricsTick = TimeSpan.FromMilliseconds(100);
 
@@ -27,7 +30,7 @@ public partial class MainWindow
     private bool _isCompactLyricsShown;
     private string _compactLyricKey = "";
     private TextBlock? _activeCompactLyric;
-    private readonly KaraokeLyricsPresenter _compactLyricWords = new() { LiftFraction = 0.2 };
+    private readonly KaraokeLyricsPresenter _compactLyricWords = new();
 
     private void InitializeCompactLyrics()
     {
@@ -103,9 +106,8 @@ public partial class MainWindow
         CompactTitleMarquee.Visibility = Visibility.Hidden;
         CompactHoverInfo.OpacityMask = null;
 
-        // Lay the line out first so the notch grows straight to its width.
-        SwapCompactLyricLine(line, animateWidth: false);
-        AnimateCompactInfoRow(true, CompactLyricsNotchWidth(_activeCompactLyric!));
+        AnimateCompactInfoRow(true, CompactLyricsNotchWidth());
+        SwapCompactLyricLine(line);
         UpdateCompactLyricPlayback();
     }
 
@@ -136,11 +138,12 @@ public partial class MainWindow
             text.Visibility = Visibility.Collapsed;
         }
         CompactTitleMarquee.Visibility = Visibility.Visible;
+        CompactTitleScrollContainer.OpacityMask = null;
         _activeCompactLyric = null;
     }
 
-    /// <summary>The sung line rises out and the next one rises in; the notch resizes to fit.</summary>
-    private void SwapCompactLyricLine(LyricLine line, bool animateWidth = true)
+    /// <summary>The sung line rises out and the next one rises in; the pill keeps its width.</summary>
+    private void SwapCompactLyricLine(LyricLine line)
     {
         _compactLyricKey = LyricKey(line);
 
@@ -159,16 +162,13 @@ public partial class MainWindow
         incoming.Visibility = Visibility.Visible;
         _activeCompactLyric = incoming;
 
-        double notchWidth = CompactLyricsNotchWidth(incoming);
-        if (animateWidth && Math.Abs(notchWidth - NotchBorder.ActualWidth) > 12)
-        {
-            var widthAnim = MakeAnim(notchWidth, _dur400, _easeNotchOvershoot, AnimationConfig.TargetFps);
-            NotchBorder.BeginAnimation(WidthProperty, widthAnim);
-        }
-        ApplyCompactTitleContainerWidth(notchWidth);
+        ApplyCompactTitleContainerWidth(CompactLyricsNotchWidth());
         double containerWidth = GetCompactTitleContainerWidth();
         double textWidth = MeasureCompactLyric(incoming);
-        double restX = Math.Max(0, (containerWidth - textWidth) / 2);
+        bool overflows = textWidth > containerWidth;
+        // A line that fits is centred; a longer one starts at its beginning and scrolls.
+        double restX = overflows ? 0 : Math.Max(0, (containerWidth - textWidth) / 2);
+        CompactTitleScrollContainer.OpacityMask = overflows ? CompactLyricsEdgeMask(containerWidth) : null;
 
         inShift.BeginAnimation(TranslateTransform.XProperty, null);
         inShift.X = restX;
@@ -217,15 +217,28 @@ public partial class MainWindow
         double textWidth = MeasureCompactLyric(_activeCompactLyric);
         if (containerWidth <= 0 || textWidth <= containerWidth) return;
 
-        LyricLine? line = GetCompactLyric();
-        double progress = line is { } l ? LineProgress(l, position) : 0;
+        // Hold the sung point near the left third so upcoming words stay visible; the line
+        // never scrolls past its start or end.
+        double sungX = _compactLyricWords.SungX(position)
+            ?? (GetCompactLyric() is { } l ? LineProgress(l, position) * textWidth : 0);
         double overflow = textWidth - containerWidth;
-        // Start scrolling once a third of the line is sung, finish shortly before its end.
-        double scroll = Math.Clamp((progress - 0.3) / 0.6, 0, 1);
-        double targetX = -overflow * scroll;
-        if (Math.Abs(shift.X - targetX) < 0.5) return;
+        double targetX = Math.Clamp(containerWidth * CompactLyricsFollowAnchor - sungX, -overflow, 0);
+        if (Math.Abs(shift.X - targetX) < 4) return;
         shift.BeginAnimation(TranslateTransform.XProperty,
-            MakeAnim(shift.X, targetX, new Duration(TimeSpan.FromMilliseconds(260)), _easeQuadOut, AnimationConfig.TargetFps));
+            MakeAnim(shift.X, targetX, new Duration(TimeSpan.FromMilliseconds(250)), _easeAppleOut, AnimationConfig.TargetFps));
+    }
+
+    /// <summary>Soft fade at both edges of an overflowing line so clipped text doesn't end in a hard cut.</summary>
+    private static LinearGradientBrush CompactLyricsEdgeMask(double width)
+    {
+        double edge = width > 0 ? Math.Min(0.2, CompactLyricsEdgeFade / width) : 0;
+        var mask = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        mask.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
+        mask.GradientStops.Add(new GradientStop(Colors.Black, edge));
+        mask.GradientStops.Add(new GradientStop(Colors.Black, 1 - edge));
+        mask.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+        mask.Freeze();
+        return mask;
     }
 
     private static double LineProgress(LyricLine line, TimeSpan position)
@@ -242,12 +255,7 @@ public partial class MainWindow
         return text.DesiredSize.Width;
     }
 
-    /// <summary>Notch width that fits the line: between the hover width and the maximum.</summary>
-    private double CompactLyricsNotchWidth(TextBlock text)
-    {
-        double inset = MusicCompactContent.Margin.Left + MusicCompactContent.Margin.Right;
-        double wanted = MeasureCompactLyric(text) + inset + CompactLyricsTextPadding;
-        double minimum = _collapsedWidth + (_settings.EnableDynamicIslandMode ? 24 : 32);
-        return Math.Clamp(wanted, minimum, Math.Max(minimum, CompactLyricsMaxWidth));
-    }
+    /// <summary>The fixed pill width while lyrics show (never narrower than the hover width).</summary>
+    private double CompactLyricsNotchWidth() =>
+        Math.Max(CompactLyricsPillWidth, _collapsedWidth + (_settings.EnableDynamicIslandMode ? 24 : 32));
 }

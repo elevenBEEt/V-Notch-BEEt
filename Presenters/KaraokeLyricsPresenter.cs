@@ -1,94 +1,70 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
-using VNotch.Interop;
 using VNotch.Services;
 
 namespace VNotch.Presenters;
 
 /// <summary>
-/// Word-by-word lyric animation: each word fills from dim to bright as it is sung (soft-edged
-/// gradient wipe) and lifts up slightly while it is being sung, then settles back (a sine
-/// arch, like Mochy Music's lyrics). Words are separate inline elements so they can move
-/// individually while the line keeps its normal wrapping and alignment.
+/// Karaoke lyrics in the style of Mochy Music's "Style 2" wave: a sung point (the head) sweeps
+/// through the line, letters light up one by one as it passes, and a smooth bell around it lifts
+/// and slightly enlarges the letters it is on (wider behind the head than ahead), so the wave
+/// rides across the words. Each letter is its own element; the line keeps its normal wrapping.
 /// </summary>
-internal sealed partial class KaraokeLyricsPresenter
+internal sealed class KaraokeLyricsPresenter
 {
-    private sealed class WordVisual(TextBlock element, Color sung, Color pending)
+    private sealed class CharVisual
     {
-        internal TextBlock Element { get; } = element;
+        internal CharVisual(TextBlock element, double index)
+        {
+            Element = element;
+            Index = index;
+            var transforms = new TransformGroup();
+            transforms.Children.Add(Zoom);
+            transforms.Children.Add(Lift);
+            element.RenderTransform = transforms;
+            // Grow upward from the letter's foot instead of drifting.
+            element.RenderTransformOrigin = new Point(0.5, 1);
+        }
+
+        internal TextBlock Element { get; }
+        /// <summary>Position along the line in characters (spaces count as one).</summary>
+        internal double Index { get; }
+        internal ScaleTransform Zoom { get; } = new();
         internal TranslateTransform Lift { get; } = new();
-        internal GradientStop Head { get; } = new(sung, -0.28);
-        internal GradientStop Tail { get; } = new(pending, 0);
-        internal LinearGradientBrush Brush { get; } = new();
-
-        internal void Stop()
-        {
-            // Preserve the rendered frame when this line becomes the outgoing layer.
-            double head = Head.Offset, tail = Tail.Offset, lift = Lift.Y;
-            Head.BeginAnimation(GradientStop.OffsetProperty, null);
-            Tail.BeginAnimation(GradientStop.OffsetProperty, null);
-            Lift.BeginAnimation(TranslateTransform.YProperty, null);
-            Head.Offset = head;
-            Tail.Offset = tail;
-            Lift.Y = lift;
-        }
     }
 
-    /// <summary>Eases along a sine arch: 0 at both ends and 1 in the middle, starting at <see cref="Phase"/>.</summary>
-    private sealed class ArchEase : EasingFunctionBase
+    private sealed class WordVisual(FrameworkElement element, double firstChar, int count)
     {
-        internal double Phase { get; init; }
-
-        protected override double EaseInCore(double t) => Math.Sin(Math.PI * (Phase + (1 - Phase) * t));
-
-        protected override Freezable CreateInstanceCore() => new ArchEase { Phase = Phase };
+        internal FrameworkElement Element { get; } = element;
+        internal double FirstChar { get; } = firstChar;
+        internal int Count { get; } = count;
     }
 
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private unsafe struct VnKaraokeProgressRequest
-    {
-        public double Pos;
-        public double* Starts;
-        public double* Ends;
-        public int Count;
-        public int Pad0;
-    }
+    // The bell spans this many characters behind and ahead of the head (Mochy: 4 and 3).
+    private const double SpanBehind = 4;
+    private const double SpanAhead = 3;
+    /// <summary>Extra size at the top of the bell (Mochy: 9 %).</summary>
+    private const double PeakZoom = 0.09;
+    private const double PendingOpacity = 100 / 255.0;
+    /// <summary>Between words the wave settles over this long; at a new word it comes back over <see cref="WaveInMs"/>.</summary>
+    private const double GapFadeMs = 250;
+    private const double WaveInMs = 120;
 
-    [System.Runtime.InteropServices.LibraryImport(NativeAbi.RustLibraryName)]
-    private static unsafe partial int vn_foundation_karaoke_progress(
-        in VnKaraokeProgressRequest req,
-        double* outProgress);
-
-    private unsafe void ComputeKaraokeProgress(double positionTicks)
-    {
-        fixed (double* pStarts = _starts, pEnds = _ends, pProgress = _progress)
-        {
-            var req = new VnKaraokeProgressRequest
-            {
-                Pos = positionTicks,
-                Starts = pStarts,
-                Ends = pEnds,
-                Count = _progress.Length
-            };
-            _ = vn_foundation_karaoke_progress(in req, pProgress);
-        }
-    }
-
-    private double[] _starts = [], _ends = [], _progress = [];
     private LyricWord[]? _words;
     private WordVisual[]? _visuals;
+    private CharVisual[]? _chars;
+    private TextBlock? _block;
     private Brush _sung = Brushes.White, _pending = Brushes.Gray;
-    private TimeSpan _lastPosition;
-    private TimeSpan _scheduledPosition;
-    private long _scheduledTick;
-    private bool _playing, _scheduled, _reduceMotion;
+    private TimeSpan _basePosition;
+    private long _baseTick;
+    private bool _playing, _rendering;
     private double _liftPixels;
 
-    /// <summary>How far (DIPs) a word rises at the middle of being sung; scaled to the font size.</summary>
-    internal double LiftFraction { get; init; } = 0.24;
+    /// <summary>How far (DIPs) letters rise at the top of the bell; scaled to the font size.</summary>
+    internal double LiftFraction { get; init; } = 0.17;
 
     internal void SetLine(TextBlock block, LyricLine line)
     {
@@ -104,9 +80,7 @@ internal sealed partial class KaraokeLyricsPresenter
             nextOffset = word.Offset + word.Length;
         }
         _words = words;
-        _starts = new double[words.Length];
-        _ends = new double[words.Length];
-        _progress = new double[words.Length];
+        _block = block;
         _visuals = new WordVisual[words.Length];
         _liftPixels = Math.Max(1.5, block.FontSize * LiftFraction);
         Color sung = (block.Foreground as SolidColorBrush)?.Color ?? Colors.White;
@@ -118,135 +92,191 @@ internal sealed partial class KaraokeLyricsPresenter
         _pending = new SolidColorBrush(pending);
         _pending.Freeze();
         block.Inlines.Clear();
+        var chars = new List<CharVisual>();
         int offset = 0;
+        double index = 0;
         for (int i = 0; i < words.Length; i++)
         {
             var word = words[i];
-            _starts[i] = word.Start.Ticks;
-            _ends[i] = word.End.Ticks;
             if (word.Offset > offset) block.Inlines.Add(new Run(line.Text[offset..word.Offset]) { Foreground = _pending });
 
-            // Font settings are inherited from the line's TextBlock.
-            var element = new TextBlock
+            // One element per letter (grapheme, so emoji and accents stay whole); font settings
+            // are inherited from the line's TextBlock. Letters are dimmed by opacity.
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            double first = index;
+            int count = 0;
+            var graphemes = StringInfo.GetTextElementEnumerator(line.Text.Substring(word.Offset, word.Length));
+            while (graphemes.MoveNext())
             {
-                Text = line.Text.Substring(word.Offset, word.Length),
-                Foreground = _pending,
-                TextWrapping = TextWrapping.NoWrap
-            };
-            var visual = new WordVisual(element, sung, pending);
-            element.RenderTransform = visual.Lift;
-            visual.Brush.StartPoint = new Point(0, 0);
-            visual.Brush.EndPoint = new Point(1, 0);
-            visual.Brush.GradientStops.Add(visual.Head);
-            visual.Brush.GradientStops.Add(visual.Tail);
-            _visuals[i] = visual;
-            block.Inlines.Add(new InlineUIContainer(element) { BaselineAlignment = BaselineAlignment.TextBottom });
+                var element = new TextBlock
+                {
+                    Text = graphemes.GetTextElement(),
+                    Foreground = _sung,
+                    Opacity = PendingOpacity,
+                    TextWrapping = TextWrapping.NoWrap
+                };
+                chars.Add(new CharVisual(element, index++));
+                panel.Children.Add(element);
+                count++;
+            }
+            index++; // the space between words
+            _visuals[i] = new WordVisual(panel, first, count);
+            block.Inlines.Add(new InlineUIContainer(panel) { BaselineAlignment = BaselineAlignment.TextBottom });
             offset = word.Offset + word.Length;
         }
         if (offset < line.Text.Length) block.Inlines.Add(new Run(line.Text[offset..]) { Foreground = _pending });
+        _chars = [.. chars];
     }
 
     internal void Update(TimeSpan position, bool playing)
     {
-        if (_words == null || _visuals == null) return;
-        long tick = System.Diagnostics.Stopwatch.GetTimestamp();
-        bool reduceMotion = AnimationConfig.ReduceMotion;
-        double elapsed = _scheduledTick == 0 ? 0 : (tick - _scheduledTick) / (double)System.Diagnostics.Stopwatch.Frequency;
-        bool resync = !_scheduled || playing != _playing || reduceMotion != _reduceMotion ||
-            ((!playing || reduceMotion) && position != _lastPosition) ||
-            Math.Abs((position - _scheduledPosition).TotalSeconds - (_playing ? elapsed : 0)) > 0.1;
-        _lastPosition = position;
-        _playing = playing;
-        _reduceMotion = reduceMotion;
-        if (!resync) return;
-        _scheduled = true;
-        _scheduledTick = tick;
-        _scheduledPosition = position;
-        ComputeKaraokeProgress(position.Ticks);
-        for (int i = 0; i < _visuals.Length; i++)
+        if (_chars == null) return;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Keep the smooth clock unless the player's position drifts away from it (seek, stall).
+        if (!playing || !_playing || _baseTick == 0 || Math.Abs((CurrentPosition(now) - position).TotalSeconds) > 0.1)
         {
-            var visual = _visuals[i];
-            var word = _words[i];
-            visual.Stop();
-            if (_progress[i] == -2)
-            {
-                visual.Element.Foreground = _sung;
-                visual.Lift.Y = 0;
-                continue;
-            }
-            if (_progress[i] == -1 && (!playing || reduceMotion))
-            {
-                visual.Element.Foreground = _pending;
-                visual.Lift.Y = 0;
-                continue;
-            }
-            double progress = Math.Max(0, _progress[i]);
-            visual.Element.Foreground = visual.Brush;
-            visual.Head.Offset = -0.28 + 1.28 * progress;
-            visual.Tail.Offset = 1.28 * progress;
-            visual.Lift.Y = reduceMotion ? 0 : -_liftPixels * Math.Sin(Math.PI * progress);
-            if (!playing || reduceMotion) continue;
-            // Resting value under the lift animation, which runs from the current height.
-            visual.Lift.Y = 0;
-            TimeSpan delay = word.Start > position ? word.Start - position : TimeSpan.Zero;
-            TimeSpan remaining = word.End > position ? word.End - (word.Start > position ? word.Start : position) : TimeSpan.Zero;
-            // Schedule the whole line once; short syllables must not wait for the UI timer.
-            Animate(visual.Head, 1, remaining, delay);
-            Animate(visual.Tail, 1.28, remaining, delay);
-            AnimateLift(visual.Lift, -_liftPixels, progress, remaining, delay);
+            _basePosition = position;
+            _baseTick = now;
+        }
+        _playing = playing;
+        if (playing)
+        {
+            StartRendering();
+        }
+        else
+        {
+            StopRendering();
+            ApplyFrame(position);
         }
     }
 
-    /// <summary>Lights the whole line as sung (used when it leaves, so it never exits half-filled).</summary>
+    private TimeSpan CurrentPosition(long now) => _playing
+        ? _basePosition + TimeSpan.FromSeconds((now - _baseTick) / (double)System.Diagnostics.Stopwatch.Frequency)
+        : _basePosition;
+
+    private void StartRendering()
+    {
+        if (_rendering) return;
+        _rendering = true;
+        CompositionTarget.Rendering += OnRendering;
+    }
+
+    private void StopRendering()
+    {
+        if (!_rendering) return;
+        _rendering = false;
+        CompositionTarget.Rendering -= OnRendering;
+    }
+
+    private void OnRendering(object? sender, EventArgs e) =>
+        ApplyFrame(CurrentPosition(System.Diagnostics.Stopwatch.GetTimestamp()));
+
+    private void ApplyFrame(TimeSpan position)
+    {
+        if (_chars == null) return;
+        (double head, double amplitude) = HeadAt(position);
+        if (AnimationConfig.ReduceMotion) amplitude = 0;
+        foreach (var ch in _chars)
+        {
+            double lit = Math.Clamp(head - ch.Index, 0, 1);
+            double opacity = PendingOpacity + (1 - PendingOpacity) * lit;
+            if (Math.Abs(ch.Element.Opacity - opacity) > 0.002) ch.Element.Opacity = opacity;
+
+            double bell = 0;
+            if (amplitude > 0)
+            {
+                double dx = ch.Index + 0.5 - head;
+                double w = 1 - Math.Min(1, Math.Abs(dx) / (dx < 0 ? SpanBehind : SpanAhead));
+                bell = w * w * (3 - 2 * w) * amplitude;
+            }
+            double lift = -_liftPixels * bell;
+            double zoom = 1 + PeakZoom * bell;
+            if (Math.Abs(ch.Lift.Y - lift) > 0.01) ch.Lift.Y = lift;
+            if (Math.Abs(ch.Zoom.ScaleX - zoom) > 0.0005) ch.Zoom.ScaleX = ch.Zoom.ScaleY = zoom;
+        }
+    }
+
+    /// <summary>The head's position (in characters) and how strong the wave is at this moment.</summary>
+    private (double Head, double Amplitude) HeadAt(TimeSpan position)
+    {
+        var words = _words!;
+        var visuals = _visuals!;
+        for (int i = 0; i < words.Length; i++)
+        {
+            var word = words[i];
+            var visual = visuals[i];
+            if (position < word.Start)
+            {
+                if (i == 0) return (visual.FirstChar, 0);
+                // Between words: the head waits at the end of the last word while the wave settles.
+                var previous = visuals[i - 1];
+                return (previous.FirstChar + previous.Count, GapFade(position - words[i - 1].End));
+            }
+            if (position < word.End)
+            {
+                double span = (word.End - word.Start).TotalMilliseconds;
+                double progress = span > 0 ? (position - word.Start).TotalMilliseconds / span : 1;
+                double waveIn = Math.Min(1, (position - word.Start).TotalMilliseconds / WaveInMs);
+                // Coming straight from the previous word the wave is still up, so it doesn't dip.
+                if (i > 0 && GapFade(word.Start - words[i - 1].End) > 0) waveIn = 1;
+                return (visual.FirstChar + progress * visual.Count, waveIn);
+            }
+        }
+        var last = visuals[^1];
+        return (last.FirstChar + last.Count, GapFade(position - words[^1].End));
+    }
+
+    private static double GapFade(TimeSpan sinceEnd) => Math.Max(0, 1 - sinceEnd.TotalMilliseconds / GapFadeMs);
+
+    /// <summary>
+    /// Horizontal position (DIPs, within the line's TextBlock) of the point being sung, or null
+    /// before the line is laid out.
+    /// </summary>
+    internal double? SungX(TimeSpan position)
+    {
+        if (_words == null || _visuals == null || _block == null) return null;
+        int index = Array.FindIndex(_words, w => position < w.End);
+        if (index < 0) index = _words.Length - 1;
+        var word = _words[index];
+        double span = (word.End - word.Start).TotalMilliseconds;
+        double progress = span > 0 ? Math.Clamp((position - word.Start).TotalMilliseconds / span, 0, 1)
+            : position >= word.End ? 1 : 0;
+        var element = _visuals[index].Element;
+        try
+        {
+            if (element.ActualWidth <= 0 || !element.IsDescendantOf(_block)) return null;
+            return element.TransformToAncestor(_block).Transform(new Point(element.ActualWidth * progress, 0)).X;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Lights the whole line as sung and settles it (used when it leaves, so it never exits half-filled).</summary>
     internal void FinishLine()
     {
-        if (_visuals == null) return;
-        foreach (var visual in _visuals)
+        StopRendering();
+        if (_chars == null) return;
+        foreach (var ch in _chars)
         {
-            visual.Stop();
-            visual.Element.Foreground = _sung;
-            visual.Lift.BeginAnimation(TranslateTransform.YProperty, null);
-            visual.Lift.Y = 0;
+            ch.Element.Opacity = 1;
+            ch.Lift.Y = 0;
+            ch.Zoom.ScaleX = ch.Zoom.ScaleY = 1;
         }
-        _scheduled = false;
-    }
-
-    private static void Animate(GradientStop stop, double end, TimeSpan remaining, TimeSpan delay)
-    {
-        var animation = new DoubleAnimation(stop.Offset, end, remaining) { BeginTime = delay };
-        Timeline.SetDesiredFrameRate(animation, AnimationConfig.TargetFps);
-        stop.BeginAnimation(GradientStop.OffsetProperty, animation);
-    }
-
-    private static void AnimateLift(TranslateTransform lift, double peak, double progress, TimeSpan remaining, TimeSpan delay)
-    {
-        if (remaining <= TimeSpan.Zero) return;
-        // Rise and settle along a sine arch over the rest of the word, continuing from where it is.
-        var ease = new ArchEase { Phase = Math.Clamp(progress, 0, 1) };
-        ease.Freeze();
-        var animation = new DoubleAnimation(0, peak, remaining)
-        {
-            BeginTime = delay,
-            EasingFunction = ease,
-            FillBehavior = FillBehavior.Stop
-        };
-        Timeline.SetDesiredFrameRate(animation, AnimationConfig.TargetFps);
-        lift.BeginAnimation(TranslateTransform.YProperty, animation);
     }
 
     internal void Clear()
     {
         Suspend();
         _words = null;
-        _starts = _ends = _progress = [];
         _visuals = null;
-        _scheduledTick = 0;
+        _chars = null;
+        _block = null;
+        _baseTick = 0;
+        _playing = false;
     }
 
-    internal void Suspend()
-    {
-        if (_scheduled && _visuals != null)
-            foreach (var visual in _visuals) visual.Stop();
-        _scheduled = false;
-    }
+    /// <summary>Stops the per-frame updates; the line keeps its current look.</summary>
+    internal void Suspend() => StopRendering();
 }
