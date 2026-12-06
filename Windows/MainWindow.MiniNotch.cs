@@ -68,6 +68,27 @@ public partial class MainWindow
         {
             SetMiniNotch(wanted);
         }
+
+        SendBehindCoveringWindowIfIdle();
+    }
+
+    /// <summary>
+    /// With Stay behind windows on, a notch still in front of a window that covers it (at
+    /// start-up, or after a window was maximised without moving the mouse) goes behind it.
+    /// The pointer-driven reveal logic only reacts to mouse movement, so it can miss these.
+    /// </summary>
+    private void SendBehindCoveringWindowIfIdle()
+    {
+        if (!_settings.StayBehindWindows || !_isDesktopEdgePromoted || _desktopDemotionPending
+            || _isExpanded || IsScreenCaptureActive)
+        {
+            return;
+        }
+
+        if (IsForegroundWindowCoveringNotch() && !IsDesktopNotchInteractionActive())
+        {
+            ScheduleDesktopLayerDemotion();
+        }
     }
 
     /// <summary>Restores full size right away (pointer reached the pill, or the notch is opening).</summary>
