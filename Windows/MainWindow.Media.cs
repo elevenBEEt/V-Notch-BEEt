@@ -206,6 +206,7 @@ public partial class MainWindow
             if (result.IsNewTrack)
             {
                 MediaPlayback.TransitionTrackText(result.DisplayText.Title, result.DisplayText.Artist);
+                ScheduleTrackChangeMemoryTrim();
             }
             else
             {

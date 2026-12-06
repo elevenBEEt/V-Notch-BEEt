@@ -25,12 +25,17 @@ public partial class MainWindow
     private const double CompactLyricsEdgeFade = 10;
     private const double CompactLyricRise = 9;
     private static readonly TimeSpan CompactLyricsTick = TimeSpan.FromMilliseconds(100);
+    /// <summary>
+    /// The pill's letters are small and rise less than 2 px, so half the display rate looks the
+    /// same while halving the redraws of the (transparent, software-composited) notch window.
+    /// </summary>
+    private const int CompactLyricsMaxFps = 30;
 
     private DispatcherTimer? _compactLyricsTimer;
     private bool _isCompactLyricsShown;
     private string _compactLyricKey = "";
     private TextBlock? _activeCompactLyric;
-    private readonly KaraokeLyricsPresenter _compactLyricWords = new();
+    private readonly KaraokeLyricsPresenter _compactLyricWords = new() { MaxFps = CompactLyricsMaxFps };
 
     private void InitializeCompactLyrics()
     {
@@ -88,6 +93,7 @@ public partial class MainWindow
         && !_isExpanded
         && !_isMusicExpanded
         && !_isMiniNotch
+        && !_isHiddenByFullscreen
         && !IsHiddenBehindCoveringWindow
         && !_isAppNotificationBannerVisible
         && !_isVolumeIndicatorActive

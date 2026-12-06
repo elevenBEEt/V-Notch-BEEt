@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 using VNotch.Services;
 
 namespace VNotch.Presenters;
@@ -52,6 +53,13 @@ internal sealed class KaraokeLyricsPresenter
     /// <summary>Between words the wave settles over this long; at a new word it comes back over <see cref="WaveInMs"/>.</summary>
     private const double GapFadeMs = 250;
     private const double WaveInMs = 120;
+    /// <summary>
+    /// When the next word is further away than this, the per-frame loop stops and a timer
+    /// wakes it just before the word; shorter gaps keep rendering.
+    /// </summary>
+    private static readonly TimeSpan MinIdleGap = TimeSpan.FromMilliseconds(60);
+    /// <summary>The wake timer fires this early so the word's first frame is not late.</summary>
+    private static readonly TimeSpan WakeLead = TimeSpan.FromMilliseconds(20);
 
     private LyricWord[]? _words;
     private WordVisual[]? _visuals;
@@ -62,9 +70,23 @@ internal sealed class KaraokeLyricsPresenter
     private long _baseTick;
     private bool _playing, _rendering;
     private double _liftPixels;
+    // Letters outside [_dirtyLo, _dirtyHi) are settled: fully lit behind the head, dim ahead of it.
+    private int _dirtyLo, _dirtyHi;
+    private TimeSpan _lastFrameTime = TimeSpan.MinValue;
+    private DispatcherTimer? _wake;
+    private long _wakeDueTick;
 
     /// <summary>How far (DIPs) letters rise at the top of the bell; scaled to the font size.</summary>
     internal double LiftFraction { get; init; } = 0.17;
+
+    /// <summary>Most wave updates per second; 0 follows <see cref="AnimationConfig.TargetFps"/>.</summary>
+    internal int MaxFps { get; init; }
+
+    /// <summary>The per-frame loop is running (a word is being sung or the wave is settling).</summary>
+    internal bool IsRendering => _rendering;
+
+    /// <summary>The loop is stopped and a timer will restart it just before the next word.</summary>
+    internal bool IsWaitingForNextWord => _wake?.IsEnabled == true;
 
     internal void SetLine(TextBlock block, LyricLine line)
     {
@@ -141,11 +163,12 @@ internal sealed class KaraokeLyricsPresenter
         _playing = playing;
         if (playing)
         {
-            StartRendering();
+            ScheduleFrames(CurrentPosition(now), now);
         }
         else
         {
             StopRendering();
+            StopWake();
             ApplyFrame(position);
         }
     }
@@ -154,10 +177,44 @@ internal sealed class KaraokeLyricsPresenter
         ? _basePosition + TimeSpan.FromSeconds((now - _baseTick) / (double)System.Diagnostics.Stopwatch.Frequency)
         : _basePosition;
 
+    /// <summary>
+    /// Renders every frame only while the line is moving (a word is sung or the wave settles).
+    /// Between words and after the last one the loop stops, so an idle line costs nothing,
+    /// and a timer brings it back just before the next word.
+    /// </summary>
+    private void ScheduleFrames(TimeSpan position, long now)
+    {
+        TimeSpan? wait = TimeUntilMoving(position);
+        if (wait == null || wait < MinIdleGap)
+        {
+            StopWake();
+            StartRendering();
+            return;
+        }
+        StopRendering();
+        ApplyFrame(position);
+        if (wait == TimeSpan.MaxValue) { StopWake(); return; }
+        ArmWake(wait.Value - WakeLead, now);
+    }
+
+    /// <summary>Null while the line is moving; otherwise how long until it moves again (MaxValue: never).</summary>
+    private TimeSpan? TimeUntilMoving(TimeSpan position)
+    {
+        if (_words == null) return TimeSpan.MaxValue;
+        var settle = TimeSpan.FromMilliseconds(GapFadeMs);
+        foreach (var word in _words)
+        {
+            if (position < word.Start) return word.Start - position;
+            if (position < word.End + settle) return null;
+        }
+        return TimeSpan.MaxValue;
+    }
+
     private void StartRendering()
     {
         if (_rendering) return;
         _rendering = true;
+        _lastFrameTime = TimeSpan.MinValue;
         CompositionTarget.Rendering += OnRendering;
     }
 
@@ -168,16 +225,67 @@ internal sealed class KaraokeLyricsPresenter
         CompositionTarget.Rendering -= OnRendering;
     }
 
-    private void OnRendering(object? sender, EventArgs e) =>
-        ApplyFrame(CurrentPosition(System.Diagnostics.Stopwatch.GetTimestamp()));
+    private void ArmWake(TimeSpan delay, long now)
+    {
+        if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
+        long due = now + (long)(delay.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+        // Already armed for about the same moment (the caller polls several times a second).
+        if (_wake is { IsEnabled: true } && Math.Abs(due - _wakeDueTick) < System.Diagnostics.Stopwatch.Frequency / 50) return;
+        if (_wake == null)
+        {
+            _wake = new DispatcherTimer(DispatcherPriority.Render);
+            _wake.Tick += OnWake;
+        }
+        _wake.Stop();
+        _wake.Interval = delay;
+        _wakeDueTick = due;
+        _wake.Start();
+    }
+
+    private void StopWake() => _wake?.Stop();
+
+    private void OnWake(object? sender, EventArgs e)
+    {
+        StopWake();
+        if (_chars == null || !_playing) return;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        ScheduleFrames(CurrentPosition(now), now);
+    }
+
+    private void OnRendering(object? sender, EventArgs e)
+    {
+        // WPF can raise Rendering more than once per frame, and the display may refresh faster
+        // than the wave needs; skip those frames.
+        if (e is RenderingEventArgs args)
+        {
+            int fps = MaxFps > 0 ? MaxFps : AnimationConfig.TargetFps;
+            var minStep = TimeSpan.FromSeconds(0.9 / Math.Max(1, fps));
+            if (_lastFrameTime != TimeSpan.MinValue && args.RenderingTime - _lastFrameTime < minStep) return;
+            _lastFrameTime = args.RenderingTime;
+        }
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        TimeSpan position = CurrentPosition(now);
+        ApplyFrame(position);
+        if (TimeUntilMoving(position) != null) ScheduleFrames(position, now);
+    }
 
     private void ApplyFrame(TimeSpan position)
     {
-        if (_chars == null) return;
+        var chars = _chars;
+        if (chars == null) return;
         (double head, double amplitude) = HeadAt(position);
         if (AnimationConfig.ReduceMotion) amplitude = 0;
-        foreach (var ch in _chars)
+
+        // Only the letters near the head can change, plus the ones left mid-wave last frame;
+        // everything between the two ranges also flips when the head jumps (seek).
+        int lo = FirstCharAtOrAfter(chars, head - SpanBehind - 1);
+        int hi = FirstCharAtOrAfter(chars, head + SpanAhead);
+        int from = Math.Min(lo, _dirtyLo), to = Math.Max(hi, _dirtyHi);
+        _dirtyLo = lo;
+        _dirtyHi = hi;
+        for (int i = from; i < to; i++)
         {
+            var ch = chars[i];
             double lit = Math.Clamp(head - ch.Index, 0, 1);
             double opacity = PendingOpacity + (1 - PendingOpacity) * lit;
             if (Math.Abs(ch.Element.Opacity - opacity) > 0.002) ch.Element.Opacity = opacity;
@@ -194,6 +302,19 @@ internal sealed class KaraokeLyricsPresenter
             if (Math.Abs(ch.Lift.Y - lift) > 0.01) ch.Lift.Y = lift;
             if (Math.Abs(ch.Zoom.ScaleX - zoom) > 0.0005) ch.Zoom.ScaleX = ch.Zoom.ScaleY = zoom;
         }
+    }
+
+    /// <summary>Index of the first letter whose position is at or after <paramref name="position"/> (letters are in order).</summary>
+    private static int FirstCharAtOrAfter(CharVisual[] chars, double position)
+    {
+        int lo = 0, hi = chars.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (chars[mid].Index < position) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
     }
 
     /// <summary>The head's position (in characters) and how strong the wave is at this moment.</summary>
@@ -256,7 +377,7 @@ internal sealed class KaraokeLyricsPresenter
     /// <summary>Lights the whole line as sung and settles it (used when it leaves, so it never exits half-filled).</summary>
     internal void FinishLine()
     {
-        StopRendering();
+        Suspend();
         if (_chars == null) return;
         foreach (var ch in _chars)
         {
@@ -264,6 +385,7 @@ internal sealed class KaraokeLyricsPresenter
             ch.Lift.Y = 0;
             ch.Zoom.ScaleX = ch.Zoom.ScaleY = 1;
         }
+        _dirtyLo = _dirtyHi = _chars.Length;
     }
 
     internal void Clear()
@@ -275,8 +397,13 @@ internal sealed class KaraokeLyricsPresenter
         _block = null;
         _baseTick = 0;
         _playing = false;
+        _dirtyLo = _dirtyHi = 0;
     }
 
     /// <summary>Stops the per-frame updates; the line keeps its current look.</summary>
-    internal void Suspend() => StopRendering();
+    internal void Suspend()
+    {
+        StopRendering();
+        StopWake();
+    }
 }
