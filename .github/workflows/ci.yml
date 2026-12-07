@@ -330,6 +330,15 @@ jobs:
           VNotchUninstallArtifactPath: ${{ github.workspace }}/artifacts/native/vnotch-uninstall.exe
         run: dotnet build V-Notch.sln --configuration Release --no-restore -warnaserror -nologo -v:q -clp:NoSummary -m
 
+      # Ready-to-run build for manual testing; needs only the .NET 10 Desktop Runtime.
+      - name: Upload app build for manual testing
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: V-Notch-app-${{ github.sha }}
+          path: bin/Release/net10.0-windows10.0.19041.0/win-x64/
+          if-no-files-found: error
+          retention-days: 14
+
       # actions/download-artifact@v4.3.0
       - name: Download sharded coverage reports
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
