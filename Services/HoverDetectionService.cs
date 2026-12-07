@@ -21,6 +21,8 @@ public sealed unsafe class HoverDetectionService : IDisposable
     private readonly Window? _inputWindow;
     private readonly MouseEventHandler _mousePositionHandler;
     private readonly int _hoverZoneMargin;
+    // Sideways reach of the top-edge reveal strip; may be wider than the hover band.
+    private readonly int _revealMargin;
     private Rect _notchBounds;
     // Full-size notch, for the top-edge reveal strip (stays wide while the mini notch is shown).
     private Rect _revealBounds;
@@ -39,9 +41,10 @@ public sealed unsafe class HoverDetectionService : IDisposable
 
     public bool IsHovering => _isHovering;
 
-    public HoverDetectionService(int hoverZoneMargin = 50, Window? inputWindow = null)
+    public HoverDetectionService(int hoverZoneMargin = 50, Window? inputWindow = null, int? revealMargin = null)
     {
         _hoverZoneMargin = hoverZoneMargin;
+        _revealMargin = revealMargin ?? hoverZoneMargin;
         _inputWindow = inputWindow;
         _mousePositionHandler = InputWindow_MousePositionChanged;
         var dispatcher = inputWindow?.Dispatcher ?? Dispatcher.CurrentDispatcher;
@@ -153,7 +156,7 @@ public sealed unsafe class HoverDetectionService : IDisposable
             NotchHeight = _revealBounds.Height,
             Px = point.X,
             Py = point.Y,
-            HoverZoneMargin = _hoverZoneMargin
+            HoverZoneMargin = _revealMargin
         };
         return PlatformShellNative.vn_shell_is_top_edge_reveal_v2(&req, out byte inZone) == (int)NativeStatus.Ok && inZone != 0;
     }

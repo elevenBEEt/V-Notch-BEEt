@@ -35,7 +35,8 @@ public sealed unsafe class NotchManager : IDisposable
         {
             // Margin 0: only the notch itself opens it, not a band around it
             // (the old 60 px band caught browser tab-strip clicks under the notch).
-            _hoverService = new HoverDetectionService(hoverZoneMargin: 0, window);
+            // The 3 px top-edge reveal strip keeps the wider margin, so a hidden notch is easy to bring back.
+            _hoverService = new HoverDetectionService(hoverZoneMargin: 0, window, revealMargin: settings.HoverZoneMargin);
             _hoverService.Start();
         }
     }
