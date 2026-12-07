@@ -436,6 +436,8 @@ public partial class MainWindow : Window
         InitializeBluetoothNotificationController();
         InitializeIdleAutoHide();
         InitializeMiniNotch();
+        InitializeCompactLyrics();
+        InitializeMemoryTrim();
         StartupTimeline.Mark("mw-ctor-done");
     }
 #pragma warning restore S107
@@ -797,6 +799,8 @@ public partial class MainWindow : Window
         DetachDesktopTransparentFrameHandler();
         DisposeIdleAutoHide();
         DisposeMiniNotch();
+        DisposeCompactLyrics();
+        DisposeMemoryTrim();
         DisposeTrackpadTabSwipe();
         _fullscreenController?.Dispose();
         DisposeCameraController();

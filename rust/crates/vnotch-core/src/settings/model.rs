@@ -570,6 +570,8 @@ pub struct NotchSettings {
     pub enable_online_artwork_lookup: bool,
     /// Allow online lyrics lookup.
     pub enable_online_lyrics: bool,
+    /// Live lyric line inside the closed notch while a song with synced lyrics plays.
+    pub show_compact_lyrics: bool,
     /// Allow browser window title URL inspection.
     pub enable_browser_url_inspection: bool,
     /// Enable camera/microphone privacy indicators.
@@ -768,6 +770,7 @@ impl Default for NotchSettings {
             include_prerelease_updates: false,
             enable_online_artwork_lookup: true,
             enable_online_lyrics: true,
+            show_compact_lyrics: true,
             enable_browser_url_inspection: true,
             enable_privacy_indicators: true,
             enable_diagnostic_logging: true,
@@ -984,6 +987,7 @@ impl NotchSettings {
 
     fn media_privacy_scalars_eq(&self, o: &Self) -> bool {
         self.enable_smart_crop == o.enable_smart_crop
+            && self.show_compact_lyrics == o.show_compact_lyrics
             && self.enable_subject_blur == o.enable_subject_blur
             && self.enable_gesture_controls == o.enable_gesture_controls
             && self.enable_hello_greeting == o.enable_hello_greeting

@@ -631,6 +631,7 @@ public partial class SettingsWindow
         snapshot.DigitalClockUse12Hour = DigitalClock12HourCheck.IsChecked ?? false;
         snapshot.DigitalClockShowDate = DigitalClockShowDateCheck.IsChecked ?? false;
         snapshot.DigitalClockStacked = DigitalClockStackedCheck.IsChecked ?? false;
+        snapshot.ShowCompactLyrics = ShowCompactLyricsCheck.IsChecked ?? true;
 
         if (ProcessPriorityCombo?.SelectedItem is System.Windows.Controls.ComboBoxItem priorityItem && priorityItem.Tag is string priorityTag)
             snapshot.ProcessPriority = ProcessPriorityPolicy.Normalize(priorityTag);

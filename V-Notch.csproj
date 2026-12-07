@@ -26,7 +26,9 @@
     <PublishReadyToRun>false</PublishReadyToRun>
 
     <TieredCompilation>true</TieredCompilation>
-    <TieredPGO>true</TieredPGO>
+    <!-- Dynamic PGO instruments hot methods at run time; it costs memory and CPU in a
+         long-running tray app and the ReadyToRun build does not need it. -->
+    <TieredPGO>false</TieredPGO>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>

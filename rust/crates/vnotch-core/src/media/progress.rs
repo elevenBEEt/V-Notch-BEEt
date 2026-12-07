@@ -25,6 +25,8 @@ const USER_SEEK_DEBOUNCE_TICKS: i64 = 2_500 * TICKS_PER_MILLISECOND;
 const USER_SEEK_PAUSE_GRACE_TICKS: i64 = 3_200 * TICKS_PER_MILLISECOND;
 const PAUSE_CONFIRMATION_TICKS: i64 = 700 * TICKS_PER_MILLISECOND;
 const LARGE_SNAP_DEBOUNCE_TICKS: i64 = 600 * TICKS_PER_MILLISECOND;
+/// After a track change, positions near zero and backward moves are trusted for this long.
+const TRACK_CHANGE_GRACE_TICKS: i64 = 5 * TICKS_PER_SECOND;
 
 /// Playback timeline state matching `VNotch.Services.ProgressState` and `VnProgressState`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -918,6 +920,15 @@ impl ProgressEngine {
         }
     }
 
+    /// The playing track changed (new title or artist in the same session). Its first
+    /// position is near zero, far behind the old track's clock; without this the
+    /// "false zero" filter rejected it, so the old clock kept running (frozen lyrics,
+    /// stale duration) until a later update finally got through.
+    pub fn notify_track_changed(&mut self, now_utc_ticks: i64) {
+        self.previous_track_request_until_utc_ticks =
+            now_utc_ticks.saturating_add(TRACK_CHANGE_GRACE_TICKS);
+    }
+
     /// Records a user-initiated seek to `position_ticks`.
     pub fn notify_user_seek(
         &mut self,
@@ -1383,5 +1394,30 @@ mod tests {
         let frame = engine.ui_frame(t0 + TICKS_PER_SECOND);
         assert!(frame.position_ticks >= 30 * TICKS_PER_SECOND);
         assert_eq!(frame.state, ProgressState::Playing);
+    }
+
+    #[test]
+    fn progress_engine_accepts_zero_after_a_track_change() {
+        let snapshot = |position_ticks, duration_ticks, ts, seq| ProgressSnapshot {
+            position_ticks,
+            duration_ticks,
+            is_playing: true,
+            is_youtube: false,
+            playback_rate: 1.0,
+            is_seek_enabled: true,
+            is_indeterminate: false,
+            timestamp_utc_ticks: ts,
+            sequence_number: seq,
+        };
+        let mut engine = ProgressEngine::new();
+        let t0 = 1_000_000_000;
+        engine.on_media_snapshot(snapshot(120 * TICKS_PER_SECOND, 200 * TICKS_PER_SECOND, t0, 1), t0);
+        // Skipped mid-song to a track of similar length: its position starts again near zero.
+        let t1 = t0 + TICKS_PER_SECOND;
+        engine.notify_track_changed(t1);
+        engine.on_media_snapshot(snapshot(0, 195 * TICKS_PER_SECOND, t1, 2), t1);
+        let frame = engine.ui_frame(t1);
+        assert!(frame.position_ticks < 2 * TICKS_PER_SECOND, "new track position was rejected");
+        assert_eq!(frame.duration_ticks, 195 * TICKS_PER_SECOND);
     }
 }

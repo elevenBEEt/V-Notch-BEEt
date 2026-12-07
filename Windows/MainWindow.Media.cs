@@ -206,6 +206,7 @@ public partial class MainWindow
             if (result.IsNewTrack)
             {
                 MediaPlayback.TransitionTrackText(result.DisplayText.Title, result.DisplayText.Artist);
+                ScheduleTrackChangeMemoryTrim();
             }
             else
             {
@@ -248,6 +249,7 @@ public partial class MainWindow
         }
 
         if (!isThumbnailOnlyUpdate) PrefetchSpotifyLyrics(info);
+        if (!isThumbnailOnlyUpdate && !isYouTube) FetchCompactLyricsIfNeeded(info);
         QueueCompactMarqueeRefresh();
 
         if (!result.HasRealTrack && !info.IsAnyMediaPlaying) StartTitleShimmer();

@@ -330,6 +330,15 @@ jobs:
           VNotchUninstallArtifactPath: ${{ github.workspace }}/artifacts/native/vnotch-uninstall.exe
         run: dotnet build V-Notch.sln --configuration Release --no-restore -warnaserror -nologo -v:q -clp:NoSummary -m
 
+      # Ready-to-run build for manual testing; needs only the .NET 10 Desktop Runtime.
+      - name: Upload app build for manual testing
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: V-Notch-app-${{ github.sha }}
+          path: bin/Release/net10.0-windows10.0.19041.0/win-x64/
+          if-no-files-found: error
+          retention-days: 14
+
       # actions/download-artifact@v4.3.0
       - name: Download sharded coverage reports
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -361,6 +370,17 @@ jobs:
               if ($result.count -ne $size) { throw "Invalid fixture size in $path" }
             }
           }
+
+      # Forks don't copy upstream tags; the forward-compatibility gate needs the frozen v2.2.0 updater.
+      - name: Fetch upstream v2.2.0 baseline tag
+        shell: pwsh
+        run: |
+          git rev-parse --verify --quiet 'refs/tags/v2.2.0^{commit}' | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            git fetch --no-tags https://github.com/w0otdev/V-Notch.git 'refs/tags/v2.2.0:refs/tags/v2.2.0'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the v2.2.0 baseline tag from upstream.' }
+          }
+          $global:LASTEXITCODE = 0
 
       - name: Verify gates, update compatibility & package audit in parallel
         id: gates

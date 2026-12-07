@@ -10,31 +10,133 @@ namespace VNotch.Tests;
 [Collection("Localization")]
 public sealed class KaraokeLyricsPresenterTests
 {
-    [Fact]
-    public void WordsFollowPauseGapsBackwardSeeksAndPlainText() => SharedStaTestRunner.Run(() =>
+    private const double Pending = 100 / 255.0;
+
+    private static TextBlock[] Letters(TextBlock block) => block.Inlines.OfType<InlineUIContainer>()
+        .SelectMany(container => ((StackPanel)container.Child).Children.OfType<TextBlock>())
+        .ToArray();
+
+    private static TranslateTransform Lift(TextBlock letter) =>
+        (TranslateTransform)((TransformGroup)letter.RenderTransform).Children[1];
+
+    private static ScaleTransform Zoom(TextBlock letter) =>
+        (ScaleTransform)((TransformGroup)letter.RenderTransform).Children[0];
+
+    private static void AssertSettled(TextBlock letter, double opacity)
     {
-        var block = new TextBlock { Foreground = Brushes.White };
+        Assert.Equal(opacity, letter.Opacity, 3);
+        Assert.Equal(0, Lift(letter).Y, 3);
+        Assert.Equal(1, Zoom(letter).ScaleX, 3);
+    }
+
+    private static LyricLine TwoWords => new(TimeSpan.Zero, "Word word", new[]
+    {
+        new LyricWord(TimeSpan.Zero, TimeSpan.FromSeconds(0.5), 0, 4),
+        new LyricWord(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(6), 5, 4)
+    });
+
+    [Fact]
+    public void LettersFollowTheHeadThroughGapsAndBackwardSeeks() => SharedStaTestRunner.Run(() =>
+    {
+        bool previous = AnimationConfig.ReduceMotion;
+        AnimationConfig.SetReduceMotion(false);
         var presenter = new KaraokeLyricsPresenter();
-        presenter.SetLine(block, new(TimeSpan.FromSeconds(1), "Đi qua", new[]
+        try
         {
-            new LyricWord(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), 0, 2),
-            new LyricWord(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(4), 3, 3)
-        }));
-        var runs = block.Inlines.OfType<Run>().ToArray();
-        Assert.Equal("Đi qua", block.Text);
-        presenter.Update(TimeSpan.FromSeconds(1.5), false);
-        var gradient = Assert.IsType<LinearGradientBrush>(runs[0].Foreground);
-        Assert.Equal(0.36, gradient.GradientStops[0].Offset, 5);
-        presenter.Update(TimeSpan.FromSeconds(2.5), false);
-        Assert.Equal(255, Assert.IsType<SolidColorBrush>(runs[0].Foreground).Color.A);
-        Assert.Equal(100, Assert.IsType<SolidColorBrush>(runs[2].Foreground).Color.A);
-        presenter.Update(TimeSpan.FromSeconds(3.5), false);
-        Assert.IsType<LinearGradientBrush>(runs[2].Foreground);
-        presenter.Update(TimeSpan.FromSeconds(0.5), false);
-        Assert.All(runs, run => Assert.Equal(100, Assert.IsType<SolidColorBrush>(run.Foreground).Color.A));
-        presenter.SetLine(block, new(TimeSpan.Zero, "Plain lyrics"));
-        presenter.Update(TimeSpan.FromSeconds(3), true);
-        Assert.Equal("Plain lyrics", block.Text);
+            var block = new TextBlock { Foreground = Brushes.White };
+            presenter.SetLine(block, new(TimeSpan.FromSeconds(1), "Đi qua", new[]
+            {
+                new LyricWord(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), 0, 2),
+                new LyricWord(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(4), 3, 3)
+            }));
+            var letters = Letters(block);
+            Assert.Equal(["Đ", "i", "q", "u", "a"], letters.Select(l => l.Text));
+
+            // Halfway through the first word: its first letter is sung, the rest wait.
+            presenter.Update(TimeSpan.FromSeconds(1.5), false);
+            Assert.Equal(1, letters[0].Opacity, 3);
+            Assert.All(letters[1..], l => Assert.Equal(Pending, l.Opacity, 3));
+
+            // In the gap the first word is lit and settled; the second still waits.
+            presenter.Update(TimeSpan.FromSeconds(2.5), false);
+            AssertSettled(letters[0], 1);
+            AssertSettled(letters[1], 1);
+            Assert.All(letters[2..], l => AssertSettled(l, Pending));
+
+            // Halfway through the second word: "u" is half lit and on top of the wave.
+            presenter.Update(TimeSpan.FromSeconds(3.5), false);
+            Assert.Equal(1, letters[2].Opacity, 3);
+            Assert.InRange(letters[3].Opacity, Pending + 0.1, 0.9);
+            Assert.True(Lift(letters[3]).Y < -1.4, $"lift {Lift(letters[3]).Y}");
+            Assert.True(Zoom(letters[3]).ScaleX > 1.08, $"zoom {Zoom(letters[3]).ScaleX}");
+            Assert.Equal(Pending, letters[4].Opacity, 3);
+
+            // A backward seek before the line resets every letter, including those left mid-wave.
+            presenter.Update(TimeSpan.FromSeconds(0.5), false);
+            Assert.All(letters, l => AssertSettled(l, Pending));
+
+            presenter.SetLine(block, new(TimeSpan.Zero, "Plain lyrics"));
+            presenter.Update(TimeSpan.FromSeconds(3), true);
+            Assert.Equal("Plain lyrics", block.Text);
+            Assert.False(presenter.IsRendering);
+        }
+        finally { presenter.Clear(); AnimationConfig.SetReduceMotion(previous); }
+    });
+
+    [Fact]
+    public void SeekingPastTheWholeLineAndBackSettlesEveryLetter() => SharedStaTestRunner.Run(() =>
+    {
+        var presenter = new KaraokeLyricsPresenter();
+        var block = new TextBlock();
+        presenter.SetLine(block, TwoWords);
+        var letters = Letters(block);
+        Assert.Equal(8, letters.Length);
+        presenter.Update(TimeSpan.FromSeconds(10), false);
+        Assert.All(letters, l => AssertSettled(l, 1));
+        presenter.Update(TimeSpan.Zero, false);
+        Assert.All(letters, l => AssertSettled(l, Pending));
+        presenter.Clear();
+    });
+
+    [Fact]
+    public void TheFrameLoopRunsOnlyWhileTheLineMoves() => SharedStaTestRunner.Run(() =>
+    {
+        var presenter = new KaraokeLyricsPresenter();
+        var block = new TextBlock();
+        presenter.SetLine(block, TwoWords);
+        var letters = Letters(block);
+
+        presenter.Update(TimeSpan.FromSeconds(0.2), true);
+        Assert.True(presenter.IsRendering);
+        Assert.False(presenter.IsWaitingForNextWord);
+
+        // A long gap: the loop stops, the sung word is left settled and a timer waits for the next word.
+        presenter.Update(TimeSpan.FromSeconds(2), true);
+        Assert.False(presenter.IsRendering);
+        Assert.True(presenter.IsWaitingForNextWord);
+        Assert.All(letters[..4], l => AssertSettled(l, 1));
+        Assert.All(letters[4..], l => AssertSettled(l, Pending));
+
+        // Just before the next word the loop is already running.
+        presenter.Update(TimeSpan.FromSeconds(4.98), true);
+        Assert.True(presenter.IsRendering);
+        Assert.False(presenter.IsWaitingForNextWord);
+
+        // After the last word has settled nothing is left to animate.
+        presenter.Update(TimeSpan.FromSeconds(10), true);
+        Assert.False(presenter.IsRendering);
+        Assert.False(presenter.IsWaitingForNextWord);
+
+        presenter.Update(TimeSpan.FromSeconds(5.5), true);
+        Assert.True(presenter.IsRendering);
+        presenter.Update(TimeSpan.FromSeconds(5.5), false);
+        Assert.False(presenter.IsRendering);
+        Assert.False(presenter.IsWaitingForNextWord);
+
+        presenter.Update(TimeSpan.FromSeconds(2), true);
+        presenter.Clear();
+        Assert.False(presenter.IsRendering);
+        Assert.False(presenter.IsWaitingForNextWord);
     });
 
     [Fact]
@@ -47,44 +149,6 @@ public sealed class KaraokeLyricsPresenterTests
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++) presenter.Update(TimeSpan.FromSeconds(1), false);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        presenter.Clear();
-    });
-
-    [Fact]
-    public void ChangingLinesNeverMovesTheOutgoingWordsHighlight() => SharedStaTestRunner.Run(() =>
-    {
-        var presenter = new KaraokeLyricsPresenter();
-        var outgoing = new TextBlock();
-        var incoming = new TextBlock();
-        var line = new LyricLine(TimeSpan.Zero, "Word", new[] { new LyricWord(TimeSpan.Zero, TimeSpan.FromSeconds(1), 0, 4) });
-        presenter.SetLine(outgoing, line);
-        presenter.Update(TimeSpan.FromSeconds(0.5), false);
-        var oldBrush = Assert.IsType<LinearGradientBrush>(outgoing.Inlines.FirstInline.Foreground);
-        double oldOffset = oldBrush.GradientStops[0].Offset;
-        presenter.SetLine(incoming, line);
-        presenter.Update(TimeSpan.FromSeconds(0.8), false);
-        Assert.NotSame(oldBrush, incoming.Inlines.FirstInline.Foreground);
-        Assert.Equal(oldOffset, oldBrush.GradientStops[0].Offset);
-        presenter.Update(TimeSpan.FromSeconds(0.75), false);
-        Assert.Equal(0.68, Assert.IsType<LinearGradientBrush>(incoming.Inlines.FirstInline.Foreground).GradientStops[0].Offset, 5);
-        presenter.Clear();
-    });
-
-    [Fact]
-    public void ShortSyllablesAnimateWithoutAnotherPlaybackTick() => SharedStaTestRunner.RunAsync(async ct =>
-    {
-        var presenter = new KaraokeLyricsPresenter();
-        var block = new TextBlock();
-        presenter.SetLine(block, new(TimeSpan.Zero, "Đi qua", new[]
-        {
-            new LyricWord(TimeSpan.Zero, TimeSpan.FromMilliseconds(60), 0, 2),
-            new LyricWord(TimeSpan.FromMilliseconds(60), TimeSpan.FromMilliseconds(140), 3, 3)
-        }));
-        presenter.Update(TimeSpan.Zero, true);
-        var second = Assert.IsType<LinearGradientBrush>(block.Inlines.LastInline.Foreground);
-        await WpfFrameWaiter.UntilAsync(() => second.GradientStops[0].Offset >= 1, "native syllable reveal without a UI tick", ct);
-        presenter.Suspend();
-        Assert.False(second.GradientStops[0].HasAnimatedProperties);
         presenter.Clear();
     });
 
@@ -119,44 +183,6 @@ public sealed class KaraokeLyricsPresenterTests
                 if (x < 77) left += pixels[(y * image.PixelWidth + x) * 4 + 3];
                 else right += pixels[(y * image.PixelWidth + x) * 4 + 3];
         Assert.True(left > right * 1.4, $"The active word should reveal locally after wrapping: left={left}, right={right}");
-        presenter.Clear();
-    });
-
-    [Fact]
-    public void MotionPreferenceChangesRescheduleTheCurrentWord() => SharedStaTestRunner.Run(() =>
-    {
-        bool previous = AnimationConfig.ReduceMotion;
-        var presenter = new KaraokeLyricsPresenter();
-        try
-        {
-            var block = new TextBlock();
-            presenter.SetLine(block, new(TimeSpan.Zero, "Word", new[] { new LyricWord(TimeSpan.Zero, TimeSpan.FromSeconds(4), 0, 4) }));
-            AnimationConfig.SetReduceMotion(true);
-            presenter.Update(TimeSpan.FromSeconds(1), true);
-            var brush = Assert.IsType<LinearGradientBrush>(block.Inlines.FirstInline.Foreground);
-            Assert.False(brush.GradientStops[0].HasAnimatedProperties);
-            AnimationConfig.SetReduceMotion(false);
-            presenter.Update(TimeSpan.FromSeconds(1), true);
-            Assert.True(brush.GradientStops[0].HasAnimatedProperties);
-            AnimationConfig.SetReduceMotion(true);
-            presenter.Update(TimeSpan.FromSeconds(1), true);
-            Assert.False(brush.GradientStops[0].HasAnimatedProperties);
-        }
-        finally { presenter.Clear(); AnimationConfig.SetReduceMotion(previous); }
-    });
-
-    [Fact]
-    public void SmallClockCorrectionsCannotAccumulateIntoDrift() => SharedStaTestRunner.Run(() =>
-    {
-        var presenter = new KaraokeLyricsPresenter();
-        var block = new TextBlock();
-        presenter.SetLine(block, new(TimeSpan.Zero, "Word", new[] { new LyricWord(TimeSpan.Zero, TimeSpan.FromSeconds(1), 0, 4) }));
-        presenter.Update(TimeSpan.Zero, true);
-        var brush = Assert.IsType<LinearGradientBrush>(block.Inlines.FirstInline.Foreground);
-        presenter.Update(TimeSpan.FromMilliseconds(50), true);
-        presenter.Update(TimeSpan.FromMilliseconds(100), true);
-        presenter.Update(TimeSpan.FromMilliseconds(150), true);
-        Assert.True((double)brush.GradientStops[0].GetAnimationBaseValue(GradientStop.OffsetProperty) > -0.2);
         presenter.Clear();
     });
 }
