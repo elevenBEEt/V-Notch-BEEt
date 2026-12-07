@@ -371,6 +371,17 @@ jobs:
             }
           }
 
+      # Forks don't copy upstream tags; the forward-compatibility gate needs the frozen v2.2.0 updater.
+      - name: Fetch upstream v2.2.0 baseline tag
+        shell: pwsh
+        run: |
+          git rev-parse --verify --quiet 'refs/tags/v2.2.0^{commit}' | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            git fetch --no-tags https://github.com/w0otdev/V-Notch.git 'refs/tags/v2.2.0:refs/tags/v2.2.0'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the v2.2.0 baseline tag from upstream.' }
+          }
+          $global:LASTEXITCODE = 0
+
       - name: Verify gates, update compatibility & package audit in parallel
         id: gates
         shell: pwsh
